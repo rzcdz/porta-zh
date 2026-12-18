@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { api } from "../api/client";
+import { useI18n } from "../i18n";
 import { IconCamera } from "./Icons";
 
 interface ModelConfig {
@@ -13,24 +14,62 @@ interface ModelConfig {
 interface Props {
   selectedModel: string | null;
   onSelect: (model: string) => void;
+  onResolveDefault?: (model: string) => void;
 }
 
-export function ModelSelector({ selectedModel, onSelect }: Props) {
+function hasModelId(models: ModelConfig[], modelId: string | null): boolean {
+  return Boolean(
+    modelId && models.some((m) => m.modelOrAlias.model === modelId),
+  );
+}
+
+function resolveDefaultModelId(
+  models: ModelConfig[],
+  serverDefault: string | null,
+): string | null {
+  if (hasModelId(models, serverDefault)) return serverDefault;
+  return (
+    models.find((m) => m.isRecommended)?.modelOrAlias.model ??
+    models[0]?.modelOrAlias.model ??
+    null
+  );
+}
+
+export function ModelSelector({
+  selectedModel,
+  onSelect,
+  onResolveDefault,
+}: Props) {
+  const { t } = useI18n();
   const [models, setModels] = useState<ModelConfig[]>([]);
   const [defaultModel, setDefaultModel] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [fetchError, setFetchError] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const selectedModelRef = useRef(selectedModel);
+  selectedModelRef.current = selectedModel;
+  const onResolveDefaultRef = useRef(onResolveDefault);
+  onResolveDefaultRef.current = onResolveDefault;
 
   const fetchModels = useCallback(async (retries = 3) => {
     for (let i = 0; i < retries; i++) {
       try {
         const data = await api.models();
-        setModels(data.clientModelConfigs ?? []);
-        setDefaultModel(
-          data.defaultOverrideModelConfig?.modelOrAlias?.model ?? null,
-        );
+        const nextModels = data.clientModelConfigs ?? [];
+        const nextDefault =
+          data.defaultOverrideModelConfig?.modelOrAlias?.model ?? null;
+        setModels(nextModels);
+        setDefaultModel(nextDefault);
         setFetchError(false);
+        if (
+          nextModels.length > 0 &&
+          !hasModelId(nextModels, selectedModelRef.current)
+        ) {
+          const fallback = resolveDefaultModelId(nextModels, nextDefault);
+          if (fallback) {
+            onResolveDefaultRef.current?.(fallback);
+          }
+        }
         return;
       } catch {
         if (i < retries - 1) {
@@ -57,9 +96,18 @@ export function ModelSelector({ selectedModel, onSelect }: Props) {
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  const active = selectedModel ?? defaultModel;
+  const isSelectedValid = hasModelId(models, selectedModel);
+  const resolvedDefault = resolveDefaultModelId(models, defaultModel);
+
+  useEffect(() => {
+    if (models.length > 0 && !isSelectedValid && resolvedDefault) {
+      onResolveDefault?.(resolvedDefault);
+    }
+  }, [models.length, isSelectedValid, resolvedDefault, onResolveDefault]);
+
+  const active = isSelectedValid ? selectedModel : resolvedDefault;
   const activeLabel =
-    models.find((m) => m.modelOrAlias.model === active)?.label ?? "Model";
+    models.find((m) => m.modelOrAlias.model === active)?.label ?? t.modelFallback;
 
   return (
     <div className="model-selector" ref={ref}>
@@ -69,7 +117,7 @@ export function ModelSelector({ selectedModel, onSelect }: Props) {
           if (fetchError || models.length === 0) fetchModels();
           setOpen((v) => !v);
         }}
-        title="Select model"
+        title={t.selectModel}
       >
         <span className="model-selector-label">{activeLabel}</span>
         <span className="model-selector-caret">▾</span>
@@ -85,7 +133,7 @@ export function ModelSelector({ selectedModel, onSelect }: Props) {
                 justifyContent: "center",
               }}
             >
-              ⟳ Retry loading models
+              {t.retryLoadingModels}
             </button>
           )}
           {models.map((m) => {

@@ -18,6 +18,7 @@ import {
   mergeOptimisticMessages,
 } from "../utils/optimisticMessages";
 import { renderMarkdown } from "../utils/markdown";
+import { useI18n } from "../i18n";
 import { MarkdownContent } from "./MarkdownContent";
 import {
   AskQuestionCard,
@@ -88,6 +89,7 @@ function ImplementationPlanBlock({
   duration?: string;
   live?: boolean;
 }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(live);
   const renderedPlan = useMemo(() => renderMarkdown(plan), [plan]);
@@ -110,16 +112,16 @@ function ImplementationPlanBlock({
           <IconList size={13} />
         </span>
         <span className="implementation-plan-label">
-          {live ? "Live implementation plan" : "Implementation plan"}
+          {live ? t.liveImplementationPlan : t.implementationPlan}
         </span>
         {live && (
-          <span className="implementation-plan-live-badge">Live</span>
+          <span className="implementation-plan-live-badge">{t.liveBadge}</span>
         )}
         {durationLabel && (
           <span className="implementation-plan-meta">{durationLabel}</span>
         )}
         <span className="implementation-plan-action">
-          {open ? "Hide" : "View"}
+          {open ? t.hide : t.view}
         </span>
         <span className="implementation-plan-chevron">
           <IconChevron size={13} />
@@ -130,7 +132,7 @@ function ImplementationPlanBlock({
         <div className="implementation-plan-actions">
           <button
             className="msg-action-btn implementation-plan-copy"
-            title="Copy implementation plan"
+            title={t.copyImplementationPlan}
             onClick={() => {
               navigator.clipboard.writeText(plan).then(() => {
                 setCopied(true);
@@ -402,11 +404,12 @@ function MediaThumbs({
 
 /** Copy message text button */
 function CopyButton({ text }: { text: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   return (
     <button
       className="msg-action-btn"
-      title="Copy"
+      title={t.copy}
       onClick={() => {
         navigator.clipboard.writeText(text).then(() => {
           setCopied(true);
@@ -438,6 +441,7 @@ const MessageBubble = memo(
     onRevert,
     onImageClick,
   }: MessageBubbleProps) {
+    const { t } = useI18n();
     const renderedContent = useMemo(
       () => (msg.content ? renderMarkdown(msg.content) : ""),
       [msg.content],
@@ -481,7 +485,7 @@ const MessageBubble = memo(
                       );
                     }
                   }}
-                  title="Revert"
+                  title={t.revert}
                   disabled={isLocked}
                 >
                   <IconUndo size={13} />
@@ -576,6 +580,7 @@ export function ChatPanel({
   conversationTitle,
   onSidebarRefresh,
 }: Props) {
+  const { t } = useI18n();
   const {
     steps: rawSteps,
     loading,
@@ -796,7 +801,7 @@ export function ChatPanel({
       if (failedImages.current.has(img.src)) {
         img.dataset.failed = "1";
         img.removeAttribute("src");
-        img.alt = "⚠ Image not found";
+        img.alt = t.imageNotFound;
         return;
       }
       img.addEventListener(
@@ -805,7 +810,7 @@ export function ChatPanel({
           failedImages.current.add(img.src);
           img.dataset.failed = "1";
           img.removeAttribute("src");
-          img.alt = "⚠ Image not found";
+          img.alt = t.imageNotFound;
         },
         { once: true },
       );
@@ -843,7 +848,7 @@ export function ChatPanel({
           <div className="chat-empty-icon">
             <IconMessageCircle size={48} />
           </div>
-          <div className="chat-empty-text">No messages yet</div>
+          <div className="chat-empty-text">{t.noMessagesYet}</div>
         </div>
       </div>
     );
@@ -935,7 +940,7 @@ export function ChatPanel({
         <button
           className="scroll-to-bottom-btn"
           onClick={scrollToBottom}
-          aria-label="Scroll to bottom"
+          aria-label={t.scrollToBottom}
         >
           ↓
         </button>

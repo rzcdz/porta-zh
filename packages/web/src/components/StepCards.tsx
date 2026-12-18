@@ -20,6 +20,7 @@ import type {
   TrajectoryStep,
 } from "../types";
 import { subagentDataFromStep } from "../utils/subagents";
+import { useI18n, type MessageCatalog } from "../i18n";
 
 /** Extract file basename from a URI or path */
 function basename(uriOrPath: string): string {
@@ -29,11 +30,12 @@ function basename(uriOrPath: string): string {
 
 /** Inline copy button for step cards */
 function StepCopyBtn({ text }: { text: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   return (
     <button
       className="msg-action-btn step-copy-btn"
-      title="Copy"
+      title={t.copy}
       onClick={(e) => {
         e.stopPropagation();
         navigator.clipboard.writeText(text).then(() => {
@@ -76,6 +78,7 @@ export function FilePermissionCard({
   onFilePermission,
   onGenericPermission,
 }: FilePermissionCardProps) {
+  const { t } = useI18n();
   const [responded, setResponded] = useState(false);
   const isWaiting = step.status === "CORTEX_STEP_STATUS_WAITING";
   const usesGenericPermission = permissionRequest.responseKind === "permission";
@@ -109,12 +112,12 @@ export function FilePermissionCard({
         </span>
         <span className="step-card-desc">
           {permissionRequest.action === "write_file"
-            ? "Allow write access to this path: "
+            ? t.allowWritePath
             : permissionRequest.action === "read_file"
-              ? "Allow read access to this path: "
-              : "File access requested: "}
+              ? t.allowReadPath
+              : t.fileAccessRequested}
           <code className="step-card-file">{displayPath}</code>
-          {isDir ? " (directory)" : ""}
+          {isDir ? t.directorySuffix : ""}
         </span>
       </div>
       {permissionRequest.blockReason && (
@@ -131,14 +134,14 @@ export function FilePermissionCard({
             className="approve-btn file-permission-btn deny"
             onClick={() => handleResponse(false, 0)}
           >
-            Deny
+            {t.deny}
           </button>
           {usesGenericPermission ? (
             <button
               className="approve-btn file-permission-btn allow-conversation"
               onClick={() => handleResponse(true, 0)}
             >
-              Allow
+              {t.allow}
             </button>
           ) : (
             <>
@@ -146,7 +149,7 @@ export function FilePermissionCard({
                 className="approve-btn file-permission-btn allow-once"
                 onClick={() => handleResponse(true, PERMISSION_SCOPE_ONCE)}
               >
-                Allow Once
+                {t.allowOnce}
               </button>
               <button
                 className="approve-btn file-permission-btn allow-conversation"
@@ -154,7 +157,7 @@ export function FilePermissionCard({
                   handleResponse(true, PERMISSION_SCOPE_CONVERSATION)
                 }
               >
-                Allow This Conversation
+                {t.allowThisConversation}
               </button>
             </>
           )}
@@ -183,6 +186,7 @@ export function PermissionCard({
   fallbackStepIndex,
   onPermission,
 }: PermissionCardProps) {
+  const { t } = useI18n();
   const [responded, setResponded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isWaiting = step.status === "CORTEX_STEP_STATUS_WAITING";
@@ -207,7 +211,7 @@ export function PermissionCard({
       );
     } catch {
       setResponded(false);
-      setError("Could not send the response. Please try again.");
+      setError(t.permissionSendError);
     }
   };
 
@@ -217,14 +221,14 @@ export function PermissionCard({
         <span className="step-card-icon"><IconLock size={12} /></span>
         <span className="step-card-desc">
           {action === "read_url"
-            ? "Allow web access to: "
-            : "Allow tool access: "}
-          <code className="step-card-file">{target || toolName || action || "Permission requested"}</code>
+            ? t.allowWebAccess
+            : t.allowToolAccess}
+          <code className="step-card-file">{target || toolName || action || t.permissionRequested}</code>
         </span>
       </div>
       {(description || detail) && (
         <div className="step-card-cwd">
-          {description || "Permission requested"}
+          {description || t.permissionRequested}
           {detail && ` (${detail})`}
         </div>
       )}
@@ -235,13 +239,13 @@ export function PermissionCard({
             className="approve-btn file-permission-btn deny"
             onClick={() => void handleResponse(false)}
           >
-            Deny
+            {t.deny}
           </button>
           <button
             className="approve-btn file-permission-btn allow-conversation"
             onClick={() => void handleResponse(true)}
           >
-            Allow
+            {t.allow}
           </button>
         </div>
       )}
@@ -299,6 +303,7 @@ export function AskQuestionCard({
   fallbackStepIndex,
   onAskQuestion,
 }: AskQuestionCardProps) {
+  const { t } = useI18n();
   const questions = useMemo(
     () => askQuestionRequest.questions ?? [],
     [askQuestionRequest.questions],
@@ -391,7 +396,7 @@ export function AskQuestionCard({
         <span className="step-card-icon">
           <IconMessageCircle size={12} />
         </span>
-        <span className="step-card-desc">Input requested</span>
+        <span className="step-card-desc">{t.inputRequested}</span>
       </div>
       <div className="ask-question-body">
         {questions.map((question, questionIndex) => {
@@ -443,7 +448,7 @@ export function AskQuestionCard({
               {showWriteIn && (
                 <textarea
                   className="ask-question-write-in"
-                  aria-label="Custom answer"
+                  aria-label={t.customAnswer}
                   value={writeIns[questionIndex] ?? ""}
                   disabled={!canRespond}
                   onChange={(event) =>
@@ -467,7 +472,7 @@ export function AskQuestionCard({
             disabled={submitting}
             onClick={() => void handleSubmit(true)}
           >
-            Skip
+            {t.skip}
           </button>
           <button
             className="approve-btn ask-question-btn submit"
@@ -475,7 +480,7 @@ export function AskQuestionCard({
             disabled={!hasAnswer || submitting}
             onClick={() => void handleSubmit(false)}
           >
-            Submit
+            {t.submit}
           </button>
         </div>
       )}
@@ -495,6 +500,7 @@ interface CommandCardProps {
 }
 
 export function CommandCard({ step, onCommandAction }: CommandCardProps) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const [responded, setResponded] = useState(false);
   const cmd = step.runCommand;
@@ -537,7 +543,7 @@ export function CommandCard({ step, onCommandAction }: CommandCardProps) {
       <button
         className="step-card-header"
         onClick={() => output && setExpanded((v) => !v)}
-        title={output ? "Toggle output" : undefined}
+        title={output ? t.toggleOutput : undefined}
       >
         <span className="step-card-icon">
           <IconTerminal size={12} />
@@ -554,20 +560,20 @@ export function CommandCard({ step, onCommandAction }: CommandCardProps) {
         <div className="step-card-actions command-action-bar">
           <span className="command-waiting-label">
             <span className="waiting-dot" />
-            Waiting for approval
+            {t.waitingForApproval}
           </span>
           <div className="command-action-buttons">
             <button
               className="approve-btn command-action-btn reject"
               onClick={() => handleAction(false)}
             >
-              Reject
+              {t.reject}
             </button>
             <button
               className="approve-btn command-action-btn approve"
               onClick={() => handleAction(true)}
             >
-              Approve
+              {t.approve}
             </button>
           </div>
         </div>
@@ -611,13 +617,14 @@ function diffLineClass(type: DiffLineType): string {
 }
 
 export function CodeActionCard({ step }: CodeActionCardProps) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const ca = step.codeAction;
   if (!ca) return null;
 
   const toolName = step.metadata?.toolCall?.name ?? "";
 
-  const description = ca.description ?? "Code change";
+  const description = ca.description ?? t.codeChange;
   const fileUri: string = ca.actionResult?.edit?.absoluteUri ?? "";
   const fileName = fileUri ? basename(fileUri) : "";
   const diffLines: DiffLine[] =
@@ -646,7 +653,7 @@ export function CodeActionCard({ step }: CodeActionCardProps) {
       <button
         className="step-card-header"
         onClick={() => hasDiff && setExpanded((v) => !v)}
-        title={hasDiff ? "Toggle diff" : undefined}
+        title={hasDiff ? t.toggleDiff : undefined}
       >
         <span className="step-card-icon">{iconEl}</span>
         <span className="diff-stat">
@@ -699,30 +706,33 @@ const FAILED_SUBAGENT_STATUSES = new Set([
   "CORTEX_STEP_STATUS_INTERRUPTED",
 ]);
 
-function subagentStatus(status?: string): {
+function subagentStatus(
+  status: string | undefined,
+  t: MessageCatalog,
+): {
   label?: string;
   className: string;
 } {
   if (!status) return { className: "" };
   if (status === "CORTEX_STEP_STATUS_DONE") {
-    return { label: "Done", className: "cmd-ok" };
+    return { label: t.statusDone, className: "cmd-ok" };
   }
   if (FAILED_SUBAGENT_STATUSES.has(status)) {
     const labels: Record<string, string> = {
-      CORTEX_STEP_STATUS_INVALID: "Invalid",
-      CORTEX_STEP_STATUS_CANCELED: "Canceled",
-      CORTEX_STEP_STATUS_ERROR: "Failed",
-      CORTEX_STEP_STATUS_INTERRUPTED: "Interrupted",
+      CORTEX_STEP_STATUS_INVALID: t.statusInvalid,
+      CORTEX_STEP_STATUS_CANCELED: t.statusCanceled,
+      CORTEX_STEP_STATUS_ERROR: t.statusFailed,
+      CORTEX_STEP_STATUS_INTERRUPTED: t.statusInterrupted,
     };
     return { label: labels[status], className: "cmd-fail" };
   }
   if (ACTIVE_SUBAGENT_STATUSES.has(status)) {
     const labels: Record<string, string> = {
-      CORTEX_STEP_STATUS_GENERATING: "Generating",
-      CORTEX_STEP_STATUS_QUEUED: "Queued",
-      CORTEX_STEP_STATUS_PENDING: "Pending",
-      CORTEX_STEP_STATUS_RUNNING: "Running",
-      CORTEX_STEP_STATUS_WAITING: "Waiting",
+      CORTEX_STEP_STATUS_GENERATING: t.statusGenerating,
+      CORTEX_STEP_STATUS_QUEUED: t.statusQueued,
+      CORTEX_STEP_STATUS_PENDING: t.statusPending,
+      CORTEX_STEP_STATUS_RUNNING: t.statusRunning,
+      CORTEX_STEP_STATUS_WAITING: t.statusWaiting,
     };
     return { label: labels[status], className: "cmd-wait" };
   }
@@ -735,12 +745,13 @@ interface SubagentCardProps {
 }
 
 export function SubagentCard({ step, data }: SubagentCardProps) {
+  const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const display = data ?? subagentDataFromStep(step);
   if (!display) return null;
 
   const hasDetails = display.items.some((item) => item.details.length > 0);
-  const status = subagentStatus(step.status);
+  const status = subagentStatus(step.status, t);
 
   return (
     <div
@@ -750,7 +761,7 @@ export function SubagentCard({ step, data }: SubagentCardProps) {
         type="button"
         className="step-card-header"
         onClick={() => hasDetails && setExpanded((value) => !value)}
-        title={hasDetails ? "Toggle subagent details" : undefined}
+        title={hasDetails ? t.toggleSubagentDetails : undefined}
         aria-expanded={hasDetails ? expanded : undefined}
       >
         <span className="step-card-icon">

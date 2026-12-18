@@ -1,6 +1,13 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ChatInput } from "../components/ChatInput";
+import { api } from "../api/client";
+
+vi.mock("../api/client", () => ({
+  api: {
+    models: vi.fn(),
+  },
+}));
 
 describe("ChatInput", () => {
   const mockOnSend = vi.fn();
@@ -9,6 +16,25 @@ describe("ChatInput", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.models).mockResolvedValue({
+      clientModelConfigs: [
+        {
+          label: "Gemini 4 Neon (High)",
+          modelOrAlias: { model: "MODEL_PLACEHOLDER_M532" },
+          supportsImages: true,
+          isRecommended: true,
+        },
+        {
+          label: "Gemini 4 Hydrogen (High)",
+          modelOrAlias: { model: "MODEL_PLACEHOLDER_M540" },
+          supportsImages: true,
+          isRecommended: false,
+        },
+      ],
+      defaultOverrideModelConfig: {
+        modelOrAlias: { model: "MODEL_PLACEHOLDER_M532" },
+      },
+    });
     Object.defineProperty(URL, "createObjectURL", {
       writable: true,
       value: vi.fn(() => "blob:mock"),
@@ -68,5 +94,79 @@ describe("ChatInput", () => {
         "GIF and SVG attachments must stay under",
       );
     });
+  });
+
+  it("auto-selects and sends server default model when defaultModel is null", async () => {
+    render(<ChatInput {...defaultProps} draft="hello" defaultModel={null} />);
+
+    await waitFor(() => {
+      expect(screen.getByTitle("Select model")).toHaveTextContent(
+        "Gemini 4 Neon (High)",
+      );
+    });
+
+    fireEvent.click(screen.getByTitle("Send (Enter)"));
+
+    await waitFor(() => {
+      expect(mockOnSend).toHaveBeenCalledWith(
+        "hello",
+        "MODEL_PLACEHOLDER_M532",
+        undefined,
+        "conversational",
+      );
+    });
+  });
+
+  it("replaces stale MODEL_PLACEHOLDER_M36 with server default and sends valid model", async () => {
+    render(
+      <ChatInput
+        {...defaultProps}
+        draft="hello stale"
+        defaultModel="MODEL_PLACEHOLDER_M36"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTitle("Select model")).toHaveTextContent(
+        "Gemini 4 Neon (High)",
+      );
+    });
+
+    fireEvent.click(screen.getByTitle("Send (Enter)"));
+
+    await waitFor(() => {
+      expect(mockOnSend).toHaveBeenCalledWith(
+        "hello stale",
+        "MODEL_PLACEHOLDER_M532",
+        undefined,
+        "conversational",
+      );
+    });
+  });
+
+  it("calls onModelChange when user explicitly selects another model", async () => {
+    const mockOnModelChange = vi.fn();
+    render(
+      <ChatInput
+        {...defaultProps}
+        draft="hi"
+        defaultModel={null}
+        onModelChange={mockOnModelChange}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTitle("Select model")).toHaveTextContent(
+        "Gemini 4 Neon (High)",
+      );
+    });
+
+    fireEvent.click(screen.getByTitle("Select model"));
+    fireEvent.click(screen.getByText("Gemini 4 Hydrogen (High)"));
+
+    expect(mockOnModelChange).toHaveBeenCalledWith("MODEL_PLACEHOLDER_M540");
+    expect(screen.getByTitle("Select model")).toHaveTextContent(
+      "Gemini 4 Hydrogen (High)",
+    );
   });
 });

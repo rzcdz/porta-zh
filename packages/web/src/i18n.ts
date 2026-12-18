@@ -1,0 +1,339 @@
+import { useSyncExternalStore } from "react";
+
+export type Locale = "zh-CN" | "en";
+
+const isTestEnv = Boolean(
+  (import.meta as { env?: Record<string, unknown> }).env?.VITEST ||
+    import.meta.env.MODE === "test",
+);
+
+export const DEFAULT_LOCALE: Locale = isTestEnv ? "en" : "zh-CN";
+
+const STORAGE_KEY = "porta:settings";
+
+const enMessages = {
+    // App & Header
+    newChat: "New Chat",
+    session: "Session",
+    startConversation: "Start a conversation",
+    others: "Others",
+    openMenu: "Open menu",
+    targetEngine: "Target Engine",
+    targetEngineTitle: "Switch Target AI Engine (Antigravity 2 vs Antigravity IDE)",
+    allEngines: "🌐 All Engines",
+    project: "Project",
+    selectWorkspace: "Select workspace",
+
+    // Sidebar
+    delete: "Delete",
+    search: "Search",
+    settings: "Settings",
+    moreOptions: "More options",
+    expandSidebar: "Expand sidebar",
+    collapseSidebar: "Collapse sidebar",
+    connected: "Connected",
+    disconnected: "Disconnected",
+    noWorkspace: "No Workspace",
+    showLess: "Show less",
+    showAll: (count: number) => `Show all (${count})`,
+    stepsCount: (count: number) => `${count} steps`,
+    justNow: "just now",
+    minutesAgo: (mins: number) => `${mins}m ago`,
+    hoursAgo: (hours: number) => `${hours}h ago`,
+    daysAgo: (days: number) => `${days}d ago`,
+    searchPlaceholder: "Search conversations...",
+    searchPrompt: "Type to search across all conversations",
+    searchNoResults: (query: string) => `No results for "${query}"`,
+    searchMatchCount: (count: number) =>
+      `${count} match${count !== 1 ? "es" : ""}`,
+
+    // ChatInput & ModelSelector
+    plannerFastLabel: "Fast",
+    plannerFastDesc: "Direct, single-step responses",
+    plannerPlanLabel: "Plan",
+    plannerPlanDesc: "Multi-step structured approach",
+    selectPlannerMode: "Select planner mode",
+    sendMessagePlaceholder: "Send a message...",
+    attachImage: "Attach image",
+    stopGeneration: "Stop generation",
+    sendEnter: "Send (Enter)",
+    processingImages: "Processing images...",
+    unsupportedFileType: (type: string) =>
+      `Unsupported file type: ${type || "unknown"}`,
+    failedProcessAttachments: "Failed to process attachments",
+    modelFallback: "Model",
+    selectModel: "Select model",
+    retryLoadingModels: "⟳ Retry loading models",
+
+    // SettingsPanel
+    backToChat: "Back to chat",
+    settingsTitle: "Settings",
+    saved: "Saved",
+    languageSection: "Language",
+    languageLabel: "Interface Language",
+    languageDesc: "Choose the display language for the Porta web interface.",
+    languageZh: "简体中文",
+    languageEn: "English",
+    targetAiEngineSection: "Target AI Engine",
+    languageServerTargetLabel: "Language Server Target",
+    languageServerTargetDesc:
+      "Choose whether to connect to Antigravity 2, Antigravity IDE, or both.",
+    modelSection: "Model",
+    defaultModelLabel: "Default Model",
+    defaultModelDesc:
+      "The model used when you haven't explicitly selected one per-message. Changes apply to new messages only.",
+    serverDefault: "Server default",
+    failedLoadModels: "⚠ Failed to load models",
+    visionTag: " [Vision]",
+    recommendedTag: " (Recommended)",
+    plannerSection: "Planner",
+    defaultModeLabel: "Default Mode",
+    defaultModeDesc:
+      "Fast gives direct single-step responses. Plan uses a multi-step structured approach for complex tasks.",
+    notificationsSection: "Notifications",
+    browserNotificationsLabel: "Browser Notifications",
+    browserNotificationsDesc: "Run completion and approval requests.",
+    notificationUnsupported: "Unsupported",
+    notificationBlocked: "Blocked",
+    notificationOn: "On",
+    notificationOff: "Off",
+    resetSettings: "Reset all settings to defaults",
+
+    // ChatPanel
+    liveImplementationPlan: "Live implementation plan",
+    implementationPlan: "Implementation plan",
+    liveBadge: "Live",
+    hide: "Hide",
+    view: "View",
+    copyImplementationPlan: "Copy implementation plan",
+    copy: "Copy",
+    revert: "Revert",
+    imageNotFound: "⚠ Image not found",
+    noMessagesYet: "No messages yet",
+    scrollToBottom: "Scroll to bottom",
+
+    // StepCards
+    allowWritePath: "Allow write access to this path: ",
+    allowReadPath: "Allow read access to this path: ",
+    fileAccessRequested: "File access requested: ",
+    directorySuffix: " (directory)",
+    deny: "Deny",
+    allow: "Allow",
+    allowOnce: "Allow Once",
+    allowThisConversation: "Allow This Conversation",
+    allowWebAccess: "Allow web access to: ",
+    allowToolAccess: "Allow tool access: ",
+    permissionRequested: "Permission requested",
+    permissionSendError: "Could not send the response. Please try again.",
+    inputRequested: "Input requested",
+    customAnswer: "Custom answer",
+    skip: "Skip",
+    submit: "Submit",
+    toggleOutput: "Toggle output",
+    waitingForApproval: "Waiting for approval",
+    reject: "Reject",
+    approve: "Approve",
+    codeChange: "Code change",
+    toggleDiff: "Toggle diff",
+    toggleSubagentDetails: "Toggle subagent details",
+    statusDone: "Done",
+    statusInvalid: "Invalid",
+    statusCanceled: "Canceled",
+    statusFailed: "Failed",
+    statusInterrupted: "Interrupted",
+    statusGenerating: "Generating",
+    statusQueued: "Queued",
+    statusPending: "Pending",
+    statusRunning: "Running",
+    statusWaiting: "Waiting",
+};
+
+export type MessageCatalog = typeof enMessages;
+
+const zhCnMessages: MessageCatalog = {
+    // App & Header
+    newChat: "新对话",
+    session: "会话",
+    startConversation: "开始新对话",
+    others: "其他",
+    openMenu: "打开菜单",
+    targetEngine: "目标引擎",
+    targetEngineTitle: "切换目标 AI 引擎（Antigravity 2 / Antigravity IDE）",
+    allEngines: "🌐 全部引擎",
+    project: "项目",
+    selectWorkspace: "选择工作区",
+
+    // Sidebar
+    delete: "删除",
+    search: "搜索",
+    settings: "设置",
+    moreOptions: "更多选项",
+    expandSidebar: "展开侧边栏",
+    collapseSidebar: "收起侧边栏",
+    connected: "已连接",
+    disconnected: "未连接",
+    noWorkspace: "无工作区",
+    showLess: "收起",
+    showAll: (count: number) => `显示全部 (${count})`,
+    stepsCount: (count: number) => `${count} 步`,
+    justNow: "刚刚",
+    minutesAgo: (mins: number) => `${mins} 分钟前`,
+    hoursAgo: (hours: number) => `${hours} 小时前`,
+    daysAgo: (days: number) => `${days} 天前`,
+    searchPlaceholder: "搜索历史对话...",
+    searchPrompt: "输入关键词搜索全部对话",
+    searchNoResults: (query: string) => `未找到与“${query}”相关的结果`,
+    searchMatchCount: (count: number) => `${count} 处匹配`,
+
+    // ChatInput & ModelSelector
+    plannerFastLabel: "快速",
+    plannerFastDesc: "直接单步快速回复",
+    plannerPlanLabel: "规划",
+    plannerPlanDesc: "多步结构化规划执行",
+    selectPlannerMode: "选择规划模式",
+    sendMessagePlaceholder: "输入消息...",
+    attachImage: "添加图片",
+    stopGeneration: "停止生成",
+    sendEnter: "发送 (Enter)",
+    processingImages: "正在处理图片...",
+    unsupportedFileType: (type: string) =>
+      `不支持的文件类型：${type || "未知"}`,
+    failedProcessAttachments: "处理附件失败",
+    modelFallback: "模型",
+    selectModel: "选择模型",
+    retryLoadingModels: "⟳ 重新加载模型列表",
+
+    // SettingsPanel
+    backToChat: "返回对话",
+    settingsTitle: "设置",
+    saved: "已保存",
+    languageSection: "语言",
+    languageLabel: "界面语言",
+    languageDesc: "选择 Porta 网页端的显示语言。",
+    languageZh: "简体中文",
+    languageEn: "English",
+    targetAiEngineSection: "目标 AI 引擎",
+    languageServerTargetLabel: "语言服务器目标",
+    languageServerTargetDesc:
+      "选择连接 Antigravity 2、Antigravity IDE 或全部引擎。",
+    modelSection: "模型",
+    defaultModelLabel: "默认模型",
+    defaultModelDesc:
+      "当消息未单独指定模型时使用的默认模型，仅对新发送的消息生效。",
+    serverDefault: "跟随服务端默认",
+    failedLoadModels: "⚠ 加载模型失败",
+    visionTag: " [支持图片]",
+    recommendedTag: " (推荐)",
+    plannerSection: "规划模式",
+    defaultModeLabel: "默认模式",
+    defaultModeDesc:
+      "快速模式直接单步回复；规划模式适用于复杂任务的结构化分步执行。",
+    notificationsSection: "通知",
+    browserNotificationsLabel: "浏览器通知",
+    browserNotificationsDesc: "任务完成或需要权限审批时推送通知。",
+    notificationUnsupported: "不支持",
+    notificationBlocked: "已拦截",
+    notificationOn: "已开启",
+    notificationOff: "已关闭",
+    resetSettings: "恢复所有默认设置",
+
+    // ChatPanel
+    liveImplementationPlan: "实时实施计划",
+    implementationPlan: "实施计划",
+    liveBadge: "进行中",
+    hide: "收起",
+    view: "查看",
+    copyImplementationPlan: "复制实施计划",
+    copy: "复制",
+    revert: "撤回到此处",
+    imageNotFound: "⚠ 图片无法加载",
+    noMessagesYet: "暂无消息",
+    scrollToBottom: "回到底部",
+
+    // StepCards
+    allowWritePath: "允许写入此路径：",
+    allowReadPath: "允许读取此路径：",
+    fileAccessRequested: "请求访问文件：",
+    directorySuffix: "（目录）",
+    deny: "拒绝",
+    allow: "允许",
+    allowOnce: "仅本次允许",
+    allowThisConversation: "本会话内允许",
+    allowWebAccess: "允许访问网页：",
+    allowToolAccess: "允许使用工具：",
+    permissionRequested: "请求权限",
+    permissionSendError: "发送审批结果失败，请重试。",
+    inputRequested: "需要你的输入",
+    customAnswer: "自定义回复",
+    skip: "跳过",
+    submit: "提交",
+    toggleOutput: "展开/收起输出",
+    waitingForApproval: "等待审批",
+    reject: "拒绝",
+    approve: "批准",
+    codeChange: "代码变更",
+    toggleDiff: "展开/收起差异",
+    toggleSubagentDetails: "展开/收起子代理详情",
+    statusDone: "已完成",
+    statusInvalid: "无效",
+    statusCanceled: "已取消",
+    statusFailed: "失败",
+    statusInterrupted: "已中断",
+    statusGenerating: "生成中",
+    statusQueued: "排队中",
+    statusPending: "等待中",
+    statusRunning: "运行中",
+    statusWaiting: "等待确认",
+};
+
+const MESSAGES: Record<Locale, MessageCatalog> = {
+  en: enMessages,
+  "zh-CN": zhCnMessages,
+};
+
+function readInitialLocale(): Locale {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { language?: unknown };
+        if (parsed.language === "zh-CN" || parsed.language === "en") {
+          return parsed.language;
+        }
+      }
+    }
+  } catch {
+    // Ignore storage read errors and fall back to default
+  }
+  return DEFAULT_LOCALE;
+}
+
+let currentLocale: Locale = readInitialLocale();
+const listeners = new Set<() => void>();
+
+export function getLocale(): Locale {
+  return currentLocale;
+}
+
+export function setLocale(next: Locale): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = next;
+  }
+  if (currentLocale === next) return;
+  currentLocale = next;
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+export function subscribeLocale(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function useI18n(): { locale: Locale; t: MessageCatalog } {
+  const locale = useSyncExternalStore(subscribeLocale, getLocale, getLocale);
+  return { locale, t: MESSAGES[locale] };
+}

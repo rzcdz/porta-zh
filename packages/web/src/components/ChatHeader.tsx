@@ -1,5 +1,6 @@
 import { IconMenu, IconFolder } from "./Icons";
 import { AppTargetSelector } from "./AppTargetSelector";
+import { useI18n } from "../i18n";
 import type { TargetApp } from "../types";
 
 interface Props {
@@ -17,13 +18,14 @@ export function ChatHeader({
   onTargetAppChange,
   onMenuToggle,
 }: Props) {
+  const { t } = useI18n();
   return (
     <div className="main-header">
       {onMenuToggle && (
         <button
           className="mobile-menu-btn"
           onClick={onMenuToggle}
-          title="Open menu"
+          title={t.openMenu}
         >
           <IconMenu size={18} />
         </button>

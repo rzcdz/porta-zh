@@ -341,11 +341,15 @@ export interface ChatMessage {
   optimisticState?: "unconfirmed" | "failed";
 }
 
+import type { Locale } from "../i18n";
+
 export type TargetApp = "all" | "antigravity" | "antigravity-ide";
 
 // ── Client Settings ──
 
 export interface ClientSettings {
+  /** UI language for Porta web interface. */
+  language: Locale;
   /** Model ID used when the user hasn't explicitly picked one per-message. */
   defaultModel: string | null;
   /** Planner type used when the user hasn't explicitly picked one per-message. */

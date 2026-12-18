@@ -19,4 +19,17 @@ describe("useClientSettings", () => {
 
     expect(reloaded.result.current.settings.targetApp).toBe("antigravity-ide");
   });
+
+  it("defaults defaultModel to null and clears stale MODEL_PLACEHOLDER_M36", () => {
+    const initial = renderHook(() => useClientSettings());
+    expect(initial.result.current.settings.defaultModel).toBeNull();
+    initial.unmount();
+
+    localStorage.setItem(
+      "porta:settings",
+      JSON.stringify({ defaultModel: "MODEL_PLACEHOLDER_M36" }),
+    );
+    const migrated = renderHook(() => useClientSettings());
+    expect(migrated.result.current.settings.defaultModel).toBeNull();
+  });
 });

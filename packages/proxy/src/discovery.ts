@@ -52,46 +52,50 @@ const DAEMON_DIRS = [
 const SERVICE_PREFIX = "exa.language_server_pb.LanguageServerService";
 
 async function discoverFromDaemon(): Promise<LSInstance[]> {
-  const instances: LSInstance[] = [];
+  const dirResults = await Promise.all(
+    DAEMON_DIRS.map(async ({ dir: daemonDir, appDataDir }) => {
+      try {
+        const files = await readdir(daemonDir);
+        // Workspace LS instances write ls_*.json; Antigravity 2.x `agy --hub`
+        // writes hub_<port>.json with the same pid/ports/csrfToken shape.
+        const lsFiles = files.filter(
+          (file) =>
+            (file.startsWith("ls_") || file.startsWith("hub_")) &&
+            file.endsWith(".json"),
+        );
 
-  for (const { dir: daemonDir, appDataDir } of DAEMON_DIRS) {
-    try {
-      const files = await readdir(daemonDir);
-      // Workspace LS instances write ls_*.json; Antigravity 2.x `agy --hub`
-      // writes hub_<port>.json with the same pid/ports/csrfToken shape.
-      const lsFiles = files.filter(
-        (file) =>
-          (file.startsWith("ls_") || file.startsWith("hub_")) &&
-          file.endsWith(".json"),
-      );
+        const entries = await Promise.all(
+          lsFiles.map(async (file): Promise<LSInstance | null> => {
+            try {
+              const raw = await readFile(join(daemonDir, file), "utf-8");
+              const data = JSON.parse(raw);
 
-      for (const file of lsFiles) {
-        try {
-          const raw = await readFile(join(daemonDir, file), "utf-8");
-          const data = JSON.parse(raw);
+              if (!data.pid || !data.httpsPort || !data.csrfToken) return null;
+              if (!(await platformAdapter.isPidAlive(data.pid))) return null;
 
-          if (!data.pid || !data.httpsPort || !data.csrfToken) continue;
-          if (!(await platformAdapter.isPidAlive(data.pid))) continue;
+              return {
+                pid: data.pid,
+                httpsPort: data.httpsPort,
+                httpPort: data.httpPort ?? 0,
+                lspPort: data.lspPort ?? 0,
+                csrfToken: data.csrfToken,
+                appDataDir,
+                source: "daemon",
+              };
+            } catch {
+              return null;
+            }
+          }),
+        );
 
-          instances.push({
-            pid: data.pid,
-            httpsPort: data.httpsPort,
-            httpPort: data.httpPort ?? 0,
-            lspPort: data.lspPort ?? 0,
-            csrfToken: data.csrfToken,
-            appDataDir,
-            source: "daemon",
-          });
-        } catch {
-          // Skip malformed files
-        }
+        return entries.filter((item): item is LSInstance => item !== null);
+      } catch {
+        return [];
       }
-    } catch {
-      // Daemon dir missing or unreadable
-    }
-  }
+    }),
+  );
 
-  return instances;
+  return dirResults.flat();
 }
 
 async function discoverFromProcess(): Promise<LSInstance[]> {
@@ -368,8 +372,10 @@ async function enrichReachableInstances(
  * 3. RPC enrichment
  */
 export async function discoverInstances(): Promise<LSInstance[]> {
-  const daemonInstances = await discoverFromDaemon();
-  const processInstances = await discoverFromProcess();
+  const [daemonInstances, processInstances] = await Promise.all([
+    discoverFromDaemon(),
+    discoverFromProcess(),
+  ]);
 
   const instanceMap = new Map<number, LSInstance>();
 
@@ -409,7 +415,7 @@ export class LSDiscovery {
   private pendingDiscovery: Promise<LSInstance[]> | null = null;
   private discoveryGeneration = 0;
 
-  constructor(ttlMs = 10_000) {
+  constructor(ttlMs = 30_000) {
     this.ttlMs = ttlMs;
   }
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useI18n } from "../i18n";
 import { IconFolder } from "./Icons";
 
 interface Props {
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function WorkspaceSelector({ workspaces, selected, onSelect }: Props) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -24,14 +26,14 @@ export function WorkspaceSelector({ workspaces, selected, onSelect }: Props) {
   }, [open]);
 
   const activeLabel =
-    workspaces.find((w) => w.uri === selected)?.name ?? "Project";
+    workspaces.find((w) => w.uri === selected)?.name ?? t.project;
 
   return (
     <div className="model-selector" ref={ref}>
       <button
         className="model-selector-btn"
         onClick={() => setOpen((v) => !v)}
-        title="Select workspace"
+        title={t.selectWorkspace}
       >
         <span className="model-selector-label">
           <IconFolder size={12} /> {activeLabel}

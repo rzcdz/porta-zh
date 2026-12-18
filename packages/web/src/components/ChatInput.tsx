@@ -1,9 +1,9 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { ModelSelector } from "./ModelSelector";
 import { IconPaperclip } from "./Icons";
+import { useI18n } from "../i18n";
 import type { MediaAttachment } from "../types";
 import { prepareAttachments } from "../utils/imageAttachments";
-import { DEFAULT_MODEL } from "../constants";
 const ALLOWED_TYPES = [
   "image/png",
   "image/jpeg",
@@ -28,6 +28,8 @@ interface Props {
   onDraftChange: (text: string) => void;
   /** Default model from client settings; used as initial selection. */
   defaultModel?: string | null;
+  /** Called when the user explicitly selects a model in the input dropdown. */
+  onModelChange?: (model: string) => void;
   /** Default planner type from client settings. */
   defaultPlannerType?: PlannerType;
 }
@@ -37,15 +39,6 @@ interface AttachmentPreview {
   dataUrl: string;
 }
 
-const PLANNER_OPTIONS: { value: PlannerType; label: string; desc: string }[] = [
-  {
-    value: "conversational",
-    label: "Fast",
-    desc: "Direct, single-step responses",
-  },
-  { value: "planning", label: "Plan", desc: "Multi-step structured approach" },
-];
-
 function PlannerTypeSelector({
   plannerType,
   onSelect,
@@ -53,8 +46,22 @@ function PlannerTypeSelector({
   plannerType: PlannerType;
   onSelect: (v: PlannerType) => void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+
+  const options: { value: PlannerType; label: string; desc: string }[] = [
+    {
+      value: "conversational",
+      label: t.plannerFastLabel,
+      desc: t.plannerFastDesc,
+    },
+    {
+      value: "planning",
+      label: t.plannerPlanLabel,
+      desc: t.plannerPlanDesc,
+    },
+  ];
 
   useEffect(() => {
     if (!open) return;
@@ -68,21 +75,21 @@ function PlannerTypeSelector({
   }, [open]);
 
   const activeLabel =
-    PLANNER_OPTIONS.find((o) => o.value === plannerType)?.label ?? "Fast";
+    options.find((o) => o.value === plannerType)?.label ?? t.plannerFastLabel;
 
   return (
     <div className="model-selector" ref={ref}>
       <button
         className="model-selector-btn"
         onClick={() => setOpen((v) => !v)}
-        title="Select planner mode"
+        title={t.selectPlannerMode}
       >
         <span className="model-selector-label">{activeLabel}</span>
         <span className="model-selector-caret">▾</span>
       </button>
       {open && (
         <div className="model-selector-dropdown">
-          {PLANNER_OPTIONS.map((opt) => (
+          {options.map((opt) => (
             <button
               key={opt.value}
               className={`model-option ${plannerType === opt.value ? "active" : ""}`}
@@ -109,15 +116,25 @@ export function ChatInput({
   draft,
   onDraftChange,
   defaultModel,
+  onModelChange,
   defaultPlannerType,
 }: Props) {
-  const effectiveDefault = defaultModel ?? DEFAULT_MODEL;
+  const { t } = useI18n();
+  const effectiveDefault = defaultModel ?? null;
   const [model, setModel] = useState<string | null>(effectiveDefault);
 
   // Sync model when settings change
   useEffect(() => {
     setModel(effectiveDefault);
   }, [effectiveDefault]);
+
+  const handleUserModelSelect = useCallback(
+    (nextModel: string) => {
+      setModel(nextModel);
+      onModelChange?.(nextModel);
+    },
+    [onModelChange],
+  );
 
   const effectivePlanner = defaultPlannerType ?? "conversational";
   const [plannerType, setPlannerType] = useState<PlannerType>(effectivePlanner);
@@ -152,7 +169,7 @@ export function ChatInput({
       const fileArray = Array.from(files);
       for (const file of fileArray) {
         if (!ALLOWED_TYPES.includes(file.type)) {
-          showFileError(`Unsupported file type: ${file.type || "unknown"}`);
+          showFileError(t.unsupportedFileType(file.type));
           continue;
         }
         const dataUrl = URL.createObjectURL(file);
@@ -162,7 +179,7 @@ export function ChatInput({
         });
       }
     },
-    [showFileError],
+    [showFileError, t],
   );
 
   const removeAttachment = useCallback((index: number) => {
@@ -201,7 +218,7 @@ export function ChatInput({
       }
     } catch (err) {
       showFileError(
-        err instanceof Error ? err.message : "Failed to process attachments",
+        err instanceof Error ? err.message : t.failedProcessAttachments,
       );
     } finally {
       setIsPreparingAttachments(false);
@@ -216,6 +233,7 @@ export function ChatInput({
     plannerType,
     onDraftChange,
     showFileError,
+    t,
   ]);
 
   const inputDisabled = disabled || isPreparingAttachments;
@@ -338,7 +356,7 @@ export function ChatInput({
           <textarea
             ref={textareaRef}
             className="chat-input"
-            placeholder="Send a message..."
+            placeholder={t.sendMessagePlaceholder}
             value={draft}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
@@ -353,7 +371,7 @@ export function ChatInput({
             <button
               className="chat-action-icon-btn"
               onClick={() => fileInputRef.current?.click()}
-              title="Attach image"
+              title={t.attachImage}
               disabled={inputDisabled}
             >
               <IconPaperclip size={18} />
@@ -379,7 +397,11 @@ export function ChatInput({
           </div>
 
           <div className="chat-input-bottom-right">
-            <ModelSelector selectedModel={model} onSelect={setModel} />
+            <ModelSelector
+              selectedModel={model}
+              onSelect={handleUserModelSelect}
+              onResolveDefault={setModel}
+            />
             <PlannerTypeSelector
               plannerType={plannerType}
               onSelect={setPlannerType}
@@ -388,7 +410,7 @@ export function ChatInput({
               <button
                 className="chat-stop-btn"
                 onClick={onStop}
-                title="Stop generation"
+                title={t.stopGeneration}
               >
                 ■
               </button>
@@ -399,7 +421,7 @@ export function ChatInput({
               disabled={
                 (!draft.trim() && attachments.length === 0) || inputDisabled
               }
-              title={isPreparingAttachments ? "Processing images..." : "Send (Enter)"}
+              title={isPreparingAttachments ? t.processingImages : t.sendEnter}
             >
               ↑
             </button>

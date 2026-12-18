@@ -224,3 +224,20 @@ export function parseNetstatPorts(output: string, pid: number): number[] {
 
   return Array.from(ports);
 }
+
+/**
+ * Extracts the image name from `tasklist /FI "PID eq <pid>" /FO CSV /NH` output.
+ * Returns `undefined` when no CSV task row is present (e.g., empty or INFO line).
+ */
+export function parseTasklistImageName(output: string): string | undefined {
+  for (const rawLine of output.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line.startsWith('"')) continue;
+
+    const match = line.match(/^"([^"]+)"\s*,/);
+    if (match?.[1]) {
+      return match[1].trim();
+    }
+  }
+  return undefined;
+}

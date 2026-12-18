@@ -21,6 +21,7 @@ import { useDraftText } from "./hooks/useDraftText";
 import { useChatActions } from "./hooks/useChatActions";
 import { useClientSettings } from "./hooks/useClientSettings";
 import { api } from "./api/client";
+import { useI18n } from "./i18n";
 import { isUnconfirmedOptimisticMessage } from "./utils/optimisticMessages";
 import type { AskQuestionEntry, HealthResponse, MediaAttachment } from "./types";
 import type { PlannerType } from "./components/ChatInput";
@@ -66,6 +67,7 @@ function RootRedirect() {
 // ── Main Chat View ──
 
 function ChatView() {
+  const { t } = useI18n();
   const { projectSlug, chatId } = useParams<{
     projectSlug: string;
     chatId: string;
@@ -239,8 +241,8 @@ function ChatView() {
 
   // Header info
   const headerTitle = activeId
-    ? (activeConv?.summary.summary ?? "Session")
-    : "New Chat";
+    ? (activeConv?.summary.summary ?? t.session)
+    : t.newChat;
 
   // ── Mobile Swipe Gestures ──
   const touchStartX = useRef(0);
@@ -411,7 +413,7 @@ function ChatView() {
                     />
                   </svg>
                 </div>
-                <div className="chat-empty-text">Start a conversation</div>
+                <div className="chat-empty-text">{t.startConversation}</div>
                 {workspaces.length > 0 && currentWorkspaceUri ? (
                   <WorkspaceSelector
                     workspaces={workspaces}
@@ -423,7 +425,7 @@ function ChatView() {
                   />
                 ) : (
                   <div className="chat-empty-project">
-                    <IconFolder size={13} /> {projectSlug ?? "Others"}
+                    <IconFolder size={13} /> {projectSlug ?? t.others}
                   </div>
                 )}
               </div>
@@ -439,6 +441,7 @@ function ChatView() {
             draft={draftText}
             onDraftChange={handleDraftChange}
             defaultModel={settings.defaultModel}
+            onModelChange={(model) => updateSettings({ defaultModel: model })}
             defaultPlannerType={settings.defaultPlannerType}
           />
         )}

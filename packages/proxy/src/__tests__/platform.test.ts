@@ -6,6 +6,7 @@ import {
   parseNetstatPorts,
   parsePsCandidates,
   parseSsPorts,
+  parseTasklistImageName,
   parseWin32ProcessCandidates,
 } from "../platform/shared.js";
 
@@ -181,5 +182,19 @@ Active Connections
 `;
 
     expect(parseNetstatPorts(output, 123)).toEqual([19222, 19223]);
+  });
+
+  it("parses tasklist CSV image name and ignores INFO lines", () => {
+    expect(
+      parseTasklistImageName(
+        '"language_server.exe","28764","Console","1","343,136 K"\r\n',
+      ),
+    ).toBe("language_server.exe");
+    expect(
+      parseTasklistImageName(
+        "INFO: No tasks are running which match the specified criteria.\r\n",
+      ),
+    ).toBeUndefined();
+    expect(parseTasklistImageName("")).toBeUndefined();
   });
 });

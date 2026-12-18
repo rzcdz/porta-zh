@@ -1,6 +1,7 @@
 import { useMemo, useState, useRef, useEffect, useCallback } from "react";
 import type { ConversationEntry } from "../hooks/useConversations";
 import { api } from "../api/client";
+import { useI18n, type MessageCatalog } from "../i18n";
 import { workspaceNameFromMetadata } from "../utils/workspaceNames";
 import {
   IconPlus,
@@ -32,16 +33,17 @@ interface WorkspaceGroup {
 }
 
 const PREVIEW_COUNT = 3;
+const NO_WORKSPACE_KEY = "__no_workspace__";
 
-function relativeTime(iso: string): string {
+function relativeTime(iso: string, t: MessageCatalog): string {
   const diff = Date.now() - new Date(iso).getTime();
   const mins = Math.floor(diff / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return t.justNow;
+  if (mins < 60) return t.minutesAgo(mins);
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t.hoursAgo(hours);
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return t.daysAgo(days);
 }
 
 function extractWorkspaceName(conv: ConversationEntry): string {
@@ -51,7 +53,7 @@ function extractWorkspaceName(conv: ConversationEntry): string {
   const name = workspaceNameFromMetadata(conv.summary.workspaces?.[0], {
     collapseAntigravityPlayground: true,
   });
-  return name === "Others" ? "No Workspace" : name;
+  return name === "Others" ? NO_WORKSPACE_KEY : name;
 }
 
 function isArchived(conv: ConversationEntry): boolean {
@@ -66,6 +68,7 @@ function ContextMenu({
   onDelete: () => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -88,7 +91,7 @@ function ContextMenu({
           onClose();
         }}
       >
-        Delete
+        {t.delete}
       </button>
     </div>
   );
@@ -115,6 +118,7 @@ export function Sidebar({
   isOpen,
   onToggle,
 }: Props) {
+  const { t } = useI18n();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
@@ -167,8 +171,8 @@ export function Sidebar({
       })
       .sort((a, b) => {
         // Keep "No Workspace" group at the bottom
-        if (a.name === "No Workspace" && b.name !== "No Workspace") return 1;
-        if (a.name !== "No Workspace" && b.name === "No Workspace") return -1;
+        if (a.name === NO_WORKSPACE_KEY && b.name !== NO_WORKSPACE_KEY) return 1;
+        if (a.name !== NO_WORKSPACE_KEY && b.name === NO_WORKSPACE_KEY) return -1;
 
         const aHasActive = a.conversations.some((c) => !isArchived(c));
         const bHasActive = b.conversations.some((c) => !isArchived(c));
@@ -198,16 +202,16 @@ export function Sidebar({
   };
 
   const actions: SidebarAction[] = [
-    { icon: <IconPlus size={14} />, label: "New Chat", onClick: onNew },
+    { icon: <IconPlus size={14} />, label: t.newChat, onClick: onNew },
     {
       icon: <IconSearch size={14} />,
-      label: "Search",
+      label: t.search,
       onClick: () => {
         setSearchOpen(true);
         setTimeout(() => searchInputRef.current?.focus(), 50);
       },
     },
-    { icon: <IconGear size={14} />, label: "Settings", onClick: onSettings },
+    { icon: <IconGear size={14} />, label: t.settings, onClick: onSettings },
   ];
 
   // Debounced search
@@ -298,9 +302,9 @@ export function Sidebar({
         <div className="sidebar-item-content">
           <div className="sidebar-item-title">{conv.summary.summary}</div>
           <div className="sidebar-item-meta">
-            {relativeTime(conv.summary.lastModifiedTime)}
+            {relativeTime(conv.summary.lastModifiedTime, t)}
             {" · "}
-            {conv.summary.stepCount} steps
+            {t.stepsCount(conv.summary.stepCount)}
           </div>
         </div>
         <div className="sidebar-item-right">
@@ -312,7 +316,7 @@ export function Sidebar({
               e.stopPropagation();
               setMenuOpen(menuOpen === conv.id ? null : conv.id);
             }}
-            title="More options"
+            title={t.moreOptions}
           >
             <IconMore size={13} />
           </button>
@@ -335,7 +339,7 @@ export function Sidebar({
           <button
             className="sidebar-icon-btn"
             onClick={onToggle}
-            title="Expand sidebar"
+            title={t.expandSidebar}
           >
             <IconMenu size={16} />
           </button>
@@ -352,7 +356,7 @@ export function Sidebar({
         </div>
         <div
           className="sidebar-collapsed-bottom"
-          title={connected ? "Connected" : "Disconnected"}
+          title={connected ? t.connected : t.disconnected}
         />
       </aside>
     );
@@ -365,14 +369,14 @@ export function Sidebar({
       <div className="sidebar-header">
         <span
           className="sidebar-brand"
-          title={connected ? "Connected" : "Disconnected"}
+          title={connected ? t.connected : t.disconnected}
         >
           Porta
         </span>
         <button
           className="sidebar-icon-btn"
           onClick={onToggle}
-          title="Collapse sidebar"
+          title={t.collapseSidebar}
         >
           <IconMenu size={16} />
         </button>
@@ -421,7 +425,9 @@ export function Sidebar({
                   >
                     ▾
                   </span>
-                  <span className="workspace-group-name">{group.name}</span>
+                  <span className="workspace-group-name">
+                    {group.name === NO_WORKSPACE_KEY ? t.noWorkspace : group.name}
+                  </span>
                   <span className="workspace-group-count">{totalCount}</span>
                 </button>
 
@@ -434,7 +440,7 @@ export function Sidebar({
                         className="see-all-btn"
                         onClick={() => toggleExpanded(group.name)}
                       >
-                        {isExpanded ? "Show less" : `Show all (${totalCount})`}
+                        {isExpanded ? t.showLess : t.showAll(totalCount)}
                       </button>
                     )}
                   </div>
@@ -461,7 +467,7 @@ export function Sidebar({
                 ref={searchInputRef}
                 className="search-modal-input"
                 type="text"
-                placeholder="Search conversations..."
+                placeholder={t.searchPlaceholder}
                 value={searchQuery}
                 onChange={(e) => handleSearchInput(e.target.value)}
                 autoFocus
@@ -477,11 +483,11 @@ export function Sidebar({
                 </div>
               ) : searchResults === null ? (
                 <div className="search-modal-status">
-                  Type to search across all conversations
+                  {t.searchPrompt}
                 </div>
               ) : searchResults.length === 0 ? (
                 <div className="search-modal-status">
-                  No results for "{searchQuery}"
+                  {t.searchNoResults(searchQuery)}
                 </div>
               ) : (
                 searchResults.map((result) => (
@@ -502,8 +508,7 @@ export function Sidebar({
                       ))}
                     </div>
                     <div className="search-result-meta">
-                      {result.matchCount} match
-                      {result.matchCount !== 1 ? "es" : ""}
+                      {t.searchMatchCount(result.matchCount)}
                     </div>
                   </button>
                 ))

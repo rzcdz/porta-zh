@@ -1,6 +1,8 @@
 import {
+  hasAliveSignal,
   isLanguageServerExecutable,
   parseNetstatPorts,
+  parseTasklistImageName,
   parseWin32ProcessCandidates,
   runCommand,
 } from "./shared.js";
@@ -14,23 +16,39 @@ export const win32Adapter: PlatformAdapter = {
   id: "win32",
 
   async isPidAlive(pid) {
-    try {
-      const output = await runCommand(POWERSHELL, [
-        "-NoProfile",
-        "-Command",
-        `Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" | Select-Object Name | ConvertTo-Json -Compress`,
-      ]);
-      const trimmed = output.trim();
-      if (!trimmed) return false;
-
-      const parsed = JSON.parse(trimmed) as
-        | { Name?: string | null }
-        | { Name?: string | null }[]
-        | null;
-      const record = Array.isArray(parsed) ? parsed[0] : parsed;
-      return typeof record?.Name === "string" && isLanguageServerExecutable(record.Name);
-    } catch {
+    if (!hasAliveSignal(pid)) {
       return false;
+    }
+
+    try {
+      const output = await runCommand("tasklist", [
+        "/FI",
+        `PID eq ${pid}`,
+        "/FO",
+        "CSV",
+        "/NH",
+      ]);
+      const imageName = parseTasklistImageName(output);
+      return Boolean(imageName && isLanguageServerExecutable(imageName));
+    } catch {
+      try {
+        const output = await runCommand(POWERSHELL, [
+          "-NoProfile",
+          "-Command",
+          `Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" | Select-Object Name | ConvertTo-Json -Compress`,
+        ]);
+        const trimmed = output.trim();
+        if (!trimmed) return false;
+
+        const parsed = JSON.parse(trimmed) as
+          | { Name?: string | null }
+          | { Name?: string | null }[]
+          | null;
+        const record = Array.isArray(parsed) ? parsed[0] : parsed;
+        return typeof record?.Name === "string" && isLanguageServerExecutable(record.Name);
+      } catch {
+        return false;
+      }
     }
   },
 

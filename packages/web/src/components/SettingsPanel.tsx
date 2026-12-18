@@ -11,6 +11,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { IconChevronLeft, IconCheck } from "./Icons";
 import { api } from "../api/client";
+import { DEFAULT_LOCALE, useI18n, type Locale } from "../i18n";
 import {
   getBrowserNotificationPermission,
   requestBrowserNotificationPermission,
@@ -34,6 +35,7 @@ interface Props {
 }
 
 export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
+  const { t } = useI18n();
   const [models, setModels] = useState<ModelConfig[]>([]);
   const [fetchError, setFetchError] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -127,8 +129,17 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
     [onUpdate, flashSaved],
   );
 
+  const handleLanguageChange = useCallback(
+    (value: string) => {
+      onUpdate({ language: value as Locale });
+      flashSaved();
+    },
+    [onUpdate, flashSaved],
+  );
+
   const handleReset = useCallback(() => {
     onUpdate({
+      language: DEFAULT_LOCALE,
       defaultModel: null,
       defaultPlannerType: "conversational",
       browserNotificationsEnabled: false,
@@ -143,12 +154,12 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
   const notificationsDisabled = notificationPermission === "unsupported";
   const notificationStatus =
     notificationPermission === "unsupported"
-      ? "Unsupported"
+      ? t.notificationUnsupported
       : notificationPermission === "denied"
-        ? "Blocked"
+        ? t.notificationBlocked
         : notificationsChecked
-          ? "On"
-          : "Off";
+          ? t.notificationOn
+          : t.notificationOff;
 
   return (
     <div className="settings-panel">
@@ -156,25 +167,44 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
         <button
           className="settings-back-btn"
           onClick={onBack}
-          title="Back to chat"
+          title={t.backToChat}
         >
           <IconChevronLeft size={18} />
         </button>
-        <h1 className="settings-title">Settings</h1>
+        <h1 className="settings-title">{t.settingsTitle}</h1>
         <span className={`settings-saved-badge ${savedFlash ? "visible" : ""}`}>
-          <IconCheck size={12} /> Saved
+          <IconCheck size={12} /> {t.saved}
         </span>
       </div>
 
       <div className="settings-body">
-        {/* ── Target AI Engine ── */}
+        {/* ── Language ── */}
         <div className="settings-section">
-          <h2 className="settings-section-title">Target AI Engine</h2>
+          <h2 className="settings-section-title">{t.languageSection}</h2>
           <div className="settings-row">
             <div className="settings-row-info">
-              <span className="settings-row-label">Language Server Target</span>
+              <span className="settings-row-label">{t.languageLabel}</span>
+              <span className="settings-row-desc">{t.languageDesc}</span>
+            </div>
+            <select
+              className="settings-select"
+              value={settings.language}
+              onChange={(e) => handleLanguageChange(e.target.value)}
+            >
+              <option value="zh-CN">{t.languageZh}</option>
+              <option value="en">{t.languageEn}</option>
+            </select>
+          </div>
+        </div>
+
+        {/* ── Target AI Engine ── */}
+        <div className="settings-section">
+          <h2 className="settings-section-title">{t.targetAiEngineSection}</h2>
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-row-label">{t.languageServerTargetLabel}</span>
               <span className="settings-row-desc">
-                Choose whether to connect to Antigravity 2, Antigravity IDE, or both.
+                {t.languageServerTargetDesc}
               </span>
             </div>
             <select
@@ -182,7 +212,7 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
               value={settings.targetApp ?? "all"}
               onChange={(e) => handleTargetAppChange(e.target.value)}
             >
-              <option value="all">🌐 All Engines</option>
+              <option value="all">{t.allEngines}</option>
               <option value="antigravity">🚀 Antigravity 2</option>
               <option value="antigravity-ide">⚡ Antigravity IDE</option>
             </select>
@@ -190,13 +220,12 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
         </div>
         {/* ── Model ── */}
         <div className="settings-section">
-          <h2 className="settings-section-title">Model</h2>
+          <h2 className="settings-section-title">{t.modelSection}</h2>
           <div className="settings-row">
             <div className="settings-row-info">
-              <span className="settings-row-label">Default Model</span>
+              <span className="settings-row-label">{t.defaultModelLabel}</span>
               <span className="settings-row-desc">
-                The model used when you haven't explicitly selected one
-                per-message. Changes apply to new messages only.
+                {t.defaultModelDesc}
               </span>
             </div>
             <select
@@ -204,15 +233,15 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
               value={settings.defaultModel ?? "__none__"}
               onChange={(e) => handleModelChange(e.target.value)}
             >
-              <option value="__none__">Server default</option>
+              <option value="__none__">{t.serverDefault}</option>
               {fetchError && (
-                <option disabled>⚠ Failed to load models</option>
+                <option disabled>{t.failedLoadModels}</option>
               )}
               {models.map((m) => (
                 <option key={m.modelOrAlias.model} value={m.modelOrAlias.model}>
                   {m.label}
-                  {m.supportsImages ? " [Vision]" : ""}
-                  {m.isRecommended ? " (Recommended)" : ""}
+                  {m.supportsImages ? t.visionTag : ""}
+                  {m.isRecommended ? t.recommendedTag : ""}
                 </option>
               ))}
             </select>
@@ -221,13 +250,12 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
 
         {/* ── Planner ── */}
         <div className="settings-section">
-          <h2 className="settings-section-title">Planner</h2>
+          <h2 className="settings-section-title">{t.plannerSection}</h2>
           <div className="settings-row">
             <div className="settings-row-info">
-              <span className="settings-row-label">Default Mode</span>
+              <span className="settings-row-label">{t.defaultModeLabel}</span>
               <span className="settings-row-desc">
-                Fast gives direct single-step responses. Plan uses a
-                multi-step structured approach for complex tasks.
+                {t.defaultModeDesc}
               </span>
             </div>
             <select
@@ -235,20 +263,20 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
               value={settings.defaultPlannerType}
               onChange={(e) => handlePlannerChange(e.target.value)}
             >
-              <option value="conversational">Fast</option>
-              <option value="planning">Plan</option>
+              <option value="conversational">{t.plannerFastLabel}</option>
+              <option value="planning">{t.plannerPlanLabel}</option>
             </select>
           </div>
         </div>
 
         {/* Notifications */}
         <div className="settings-section">
-          <h2 className="settings-section-title">Notifications</h2>
+          <h2 className="settings-section-title">{t.notificationsSection}</h2>
           <div className="settings-row">
             <div className="settings-row-info">
-              <span className="settings-row-label">Browser Notifications</span>
+              <span className="settings-row-label">{t.browserNotificationsLabel}</span>
               <span className="settings-row-desc">
-                Run completion and approval requests.
+                {t.browserNotificationsDesc}
               </span>
             </div>
             <div className="settings-notification-control">
@@ -263,7 +291,7 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
                   onChange={(e) => {
                     void handleNotificationsChange(e.target.checked);
                   }}
-                  aria-label="Browser Notifications"
+                  aria-label={t.browserNotificationsLabel}
                 />
                 <span className="settings-switch-track" />
               </label>
@@ -273,7 +301,7 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
 
         {/* ── Reset ── */}
         <button className="settings-reset-btn" onClick={handleReset}>
-          Reset all settings to defaults
+          {t.resetSettings}
         </button>
       </div>
     </div>

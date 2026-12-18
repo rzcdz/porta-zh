@@ -5,7 +5,6 @@ import { draftStore } from "./useDraftText";
 import { slugFromUri } from "./useWorkspaces";
 import type { ChatMessage, MediaAttachment } from "../types";
 import type { PlannerType } from "../components/ChatInput";
-import { DEFAULT_MODEL } from "../constants";
 
 interface UseChatActionsArgs {
   activeId: string | null;
@@ -187,7 +186,7 @@ export function useChatActions({
       if (!activeId) return;
       try {
         const targetStep = Math.max(0, stepIndex - 1);
-        await api.revert(activeId, targetStep, DEFAULT_MODEL);
+        await api.revert(activeId, targetStep);
         refresh();
         setHardRefreshKey((k) => k + 1);
         // Draft text restoration is handled by the caller
