@@ -98,6 +98,15 @@ const enMessages = {
     notificationOn: "On",
     notificationOff: "Off",
     resetSettings: "Reset all settings to defaults",
+    quotaSection: "Quota",
+    quotaRefresh: "Refresh",
+    quotaRefreshing: "Refreshing...",
+    quotaPlan: "Plan",
+    quotaCredits: "AI Credits",
+    quotaRemaining: "Remaining",
+    quotaLoading: "Loading quota...",
+    quotaLoadError: "Failed to load quota",
+    quotaEmpty: "No quota data available",
 
     // ChatPanel
     liveImplementationPlan: "Live implementation plan",
@@ -236,6 +245,15 @@ const zhCnMessages: MessageCatalog = {
     notificationOn: "已开启",
     notificationOff: "已关闭",
     resetSettings: "恢复所有默认设置",
+    quotaSection: "额度信息",
+    quotaRefresh: "刷新",
+    quotaRefreshing: "刷新中...",
+    quotaPlan: "当前套餐",
+    quotaCredits: "AI 积分",
+    quotaRemaining: "剩余",
+    quotaLoading: "正在加载额度信息...",
+    quotaLoadError: "加载额度信息失败",
+    quotaEmpty: "暂无额度信息",
 
     // ChatPanel
     liveImplementationPlan: "实时实施计划",

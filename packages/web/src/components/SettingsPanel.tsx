@@ -17,7 +17,13 @@ import {
   requestBrowserNotificationPermission,
   type BrowserNotificationPermission,
 } from "../utils/browserNotifications";
-import type { ClientSettings, TargetApp } from "../types";
+import {
+  formatResetTime,
+  groupModelQuotas,
+  localizeQuotaGroupName,
+  localizeQuotaWindow,
+} from "../utils/quota";
+import type { ClientSettings, QuotaResponse, TargetApp } from "../types";
 import type { PlannerType } from "./ChatInput";
 
 interface ModelConfig {
@@ -25,7 +31,57 @@ interface ModelConfig {
   modelOrAlias: { model: string };
   supportsImages: boolean;
   isRecommended: boolean;
-  quotaInfo?: { remainingFraction: number };
+  quotaInfo?: { remainingFraction: number; resetTime?: string };
+}
+
+function quotaToneClass(percentage: number): string {
+  if (percentage >= 50) return "quota-high";
+  if (percentage >= 20) return "quota-mid";
+  return "quota-low";
+}
+
+function QuotaRing({
+  percentage,
+  tone,
+}: {
+  percentage: number;
+  tone: string;
+}) {
+  const clamped = Math.max(0, Math.min(100, percentage));
+  const radius = 8;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - clamped / 100);
+
+  return (
+    <svg
+      className="quota-ring"
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      aria-hidden="true"
+    >
+      <circle
+        className="quota-ring-track"
+        cx="10"
+        cy="10"
+        r={radius}
+        fill="none"
+        strokeWidth="2.5"
+      />
+      <circle
+        className={`quota-ring-fill ${tone}`}
+        cx="10"
+        cy="10"
+        r={radius}
+        fill="none"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray={circumference}
+        strokeDashoffset={offset}
+        transform="rotate(-90 10 10)"
+      />
+    </svg>
+  );
 }
 
 interface Props {
@@ -35,9 +91,12 @@ interface Props {
 }
 
 export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [models, setModels] = useState<ModelConfig[]>([]);
   const [fetchError, setFetchError] = useState(false);
+  const [quota, setQuota] = useState<QuotaResponse | null>(null);
+  const [quotaLoading, setQuotaLoading] = useState(true);
+  const [quotaError, setQuotaError] = useState(false);
   const [savedFlash, setSavedFlash] = useState(false);
   const [notificationPermission, setNotificationPermission] =
     useState<BrowserNotificationPermission>(
@@ -60,9 +119,47 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
     setFetchError(true);
   }, []);
 
+  const fetchQuota = useCallback(async () => {
+    setQuotaLoading(true);
+    try {
+      if (typeof api.quota === "function") {
+        const data = await api.quota();
+        setQuota(data);
+        setQuotaError(false);
+        return;
+      }
+      throw new Error("quota endpoint unavailable");
+    } catch {
+      try {
+        const data = await api.models();
+        const configs = data.clientModelConfigs ?? [];
+        if (configs.length > 0) {
+          setQuota({
+            models: configs.map((m) => ({
+              label: m.label,
+              model: m.modelOrAlias.model,
+              remainingFraction: m.quotaInfo?.remainingFraction ?? 1,
+              ...(m.quotaInfo?.resetTime
+                ? { resetTime: m.quotaInfo.resetTime }
+                : {}),
+            })),
+          });
+          setQuotaError(false);
+          return;
+        }
+      } catch {
+        // Ignore fallback failure and show error state below.
+      }
+      setQuotaError(true);
+    } finally {
+      setQuotaLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchModels();
-  }, [fetchModels]);
+    void fetchQuota();
+  }, [fetchModels, fetchQuota]);
 
   useEffect(() => {
     const syncPermission = () => {
@@ -161,6 +258,11 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
           ? t.notificationOn
           : t.notificationOff;
 
+  const quotaPools = quota ? groupModelQuotas(quota.models) : [];
+  const quotaCredits = (quota?.availableCredits ?? [])
+    .map((credit) => credit.creditAmount?.trim())
+    .filter((amount): amount is string => Boolean(amount));
+
   return (
     <div className="settings-panel">
       <div className="settings-header">
@@ -178,6 +280,138 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
       </div>
 
       <div className="settings-body">
+        {/* ── Quota ── */}
+        <div className="settings-section">
+          <div className="settings-section-header">
+            <h2 className="settings-section-title">{t.quotaSection}</h2>
+            <button
+              type="button"
+              className="settings-refresh-btn"
+              disabled={quotaLoading}
+              onClick={() => {
+                void fetchQuota();
+                void fetchModels();
+              }}
+            >
+              {quotaLoading ? t.quotaRefreshing : `⟳ ${t.quotaRefresh}`}
+            </button>
+          </div>
+          {quotaLoading && !quota ? (
+            <div className="settings-row">
+              <span className="settings-row-desc">{t.quotaLoading}</span>
+            </div>
+          ) : quotaError && !quota ? (
+            <div className="settings-row">
+              <span className="settings-row-desc">{t.quotaLoadError}</span>
+            </div>
+          ) : (
+            <>
+              {(quota?.planName || quota?.email || quotaCredits.length > 0) && (
+                <div className="settings-row quota-summary-row">
+                  <div className="quota-summary-left">
+                    {quota?.planName && (
+                      <span className="quota-plan-badge">{quota.planName}</span>
+                    )}
+                    {quota?.email && (
+                      <span className="quota-email">{quota.email}</span>
+                    )}
+                  </div>
+                  {quotaCredits.length > 0 && (
+                    <span className="quota-credits-badge">
+                      {t.quotaCredits}: {quotaCredits.join(" · ")}
+                    </span>
+                  )}
+                </div>
+              )}
+              {quota?.groups && quota.groups.length > 0 ? (
+                quota.groups.map((group) => (
+                  <div
+                    key={group.displayName}
+                    className="settings-row quota-group-card"
+                  >
+                    <div className="quota-group-title">
+                      {localizeQuotaGroupName(group.displayName, locale)}
+                    </div>
+                    {group.buckets.map((bucket) => {
+                      const pct = Math.round(
+                        Math.max(0, Math.min(1, bucket.remainingFraction)) *
+                          100,
+                      );
+                      const tone = quotaToneClass(pct);
+                      const resetLabel = formatResetTime(
+                        bucket.resetTime,
+                        locale,
+                      );
+                      return (
+                        <div
+                          key={bucket.bucketId || bucket.window}
+                          className="quota-bucket-row"
+                        >
+                          <div className="quota-bucket-info">
+                            <span className="quota-bucket-label">
+                              {localizeQuotaWindow(
+                                bucket.window,
+                                bucket.displayName,
+                                locale,
+                              )}
+                            </span>
+                            {resetLabel && (
+                              <span className="quota-reset-time">
+                                {resetLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="quota-bucket-right">
+                            <span className={`quota-percent ${tone}`}>
+                              {t.quotaRemaining} {pct}%
+                            </span>
+                            <QuotaRing percentage={pct} tone={tone} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))
+              ) : quotaPools.length === 0 ? (
+                <div className="settings-row">
+                  <span className="settings-row-desc">{t.quotaEmpty}</span>
+                </div>
+              ) : (
+                quotaPools.map((pool) => {
+                  const resetLabel = formatResetTime(pool.resetTime, locale);
+                  const tone = quotaToneClass(pool.percentage);
+                  return (
+                    <div key={pool.id} className="settings-row quota-pool-card">
+                      <div className="quota-pool-top">
+                        <span className="settings-row-label">{pool.title}</span>
+                        <span className={`quota-percent ${tone}`}>
+                          {t.quotaRemaining} {pool.percentage}%
+                        </span>
+                      </div>
+                      <div className="quota-progress-track">
+                        <div
+                          className={`quota-progress-fill ${tone}`}
+                          style={{ width: `${pool.percentage}%` }}
+                        />
+                      </div>
+                      <div className="quota-pool-meta">
+                        {resetLabel && (
+                          <span className="quota-reset-time">{resetLabel}</span>
+                        )}
+                        {pool.families.length > 1 && (
+                          <span className="quota-families">
+                            {pool.families.join(" · ")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </>
+          )}
+        </div>
+
         {/* ── Language ── */}
         <div className="settings-section">
           <h2 className="settings-section-title">{t.languageSection}</h2>

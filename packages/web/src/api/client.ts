@@ -183,10 +183,12 @@ export const api = {
         modelOrAlias: { model: string };
         supportsImages: boolean;
         isRecommended: boolean;
-        quotaInfo?: { remainingFraction: number };
+        quotaInfo?: { remainingFraction: number; resetTime?: string };
       }>;
       defaultOverrideModelConfig?: { modelOrAlias: { model: string } };
     }>("/api/models"),
+
+  quota: () => request<import("../types").QuotaResponse>("/api/quota"),
 
   rpc: (method: string, body: Record<string, unknown> = {}) =>
     request(`/api/rpc/${method}`, {

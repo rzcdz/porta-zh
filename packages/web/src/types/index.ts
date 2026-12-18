@@ -359,3 +359,41 @@ export interface ClientSettings {
   /** Target application engine filter (antigravity vs antigravity-ide vs all). */
   targetApp: TargetApp;
 }
+
+// ── Quota ──
+
+export interface QuotaModelInfo {
+  label: string;
+  model: string;
+  modelId?: string;
+  remainingFraction: number;
+  resetTime?: string;
+}
+
+export interface QuotaCreditInfo {
+  creditType?: string;
+  creditAmount?: string;
+  minimumCreditAmountForUsage?: string;
+}
+
+export interface QuotaBucketInfo {
+  bucketId: string;
+  displayName: string;
+  window: string;
+  remainingFraction: number;
+  resetTime?: string;
+}
+
+export interface QuotaGroupInfo {
+  displayName: string;
+  description?: string;
+  buckets: QuotaBucketInfo[];
+}
+
+export interface QuotaResponse {
+  planName?: string;
+  email?: string;
+  availableCredits?: QuotaCreditInfo[];
+  groups?: QuotaGroupInfo[];
+  models: QuotaModelInfo[];
+}
