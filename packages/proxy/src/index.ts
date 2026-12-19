@@ -15,6 +15,8 @@ import { registerModelRoutes } from "./routes/models.js";
 import { registerWorkspaceRoutes } from "./routes/workspaces.js";
 import { registerFileRoutes } from "./routes/files.js";
 import { registerSearchRoutes } from "./routes/search.js";
+import { registerSuggestionRoutes } from "./routes/suggestions.js";
+import { registerTokenRoutes } from "./routes/tokens.js";
 import { registerRpcPassthroughRoutes } from "./routes/rpcPassthrough.js";
 import {
   assertSupportedListenHost,
@@ -70,6 +72,8 @@ registerModelRoutes(app);
 registerWorkspaceRoutes(app);
 registerFileRoutes(app);
 registerSearchRoutes(app);
+registerSuggestionRoutes(app);
+registerTokenRoutes(app);
 registerRpcPassthroughRoutes(app);
 
 // ── Start ──

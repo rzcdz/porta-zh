@@ -208,4 +208,31 @@ export const api = {
       totalConversations: number;
       elapsedMs: number;
     }>(`/api/search?q=${encodeURIComponent(query)}`),
+
+  slashSuggestions: (workspaceUri?: string) => {
+    const params = new URLSearchParams();
+    if (workspaceUri) params.set("workspaceUri", workspaceUri);
+    const qs = params.toString();
+    return request<{ items: import("../types").SlashSuggestion[] }>(
+      `/api/suggestions/slash${qs ? `?${qs}` : ""}`,
+    );
+  },
+
+  mentionSuggestions: (workspaceUri?: string, query = "", limit = 30) => {
+    const params = new URLSearchParams();
+    if (workspaceUri) params.set("workspaceUri", workspaceUri);
+    if (query) params.set("q", query);
+    params.set("limit", String(limit));
+    return request<{ items: import("../types").MentionSuggestion[] }>(
+      `/api/suggestions/mentions?${params}`,
+    );
+  },
+
+  conversationTokens: (cascadeId: string) =>
+    request<import("../types").ConversationTokenStats>(
+      `/api/tokens/conversations/${encodeURIComponent(cascadeId)}`,
+    ),
+
+  tokenUsage: () =>
+    request<import("../types").TokenUsageSummary>("/api/tokens/usage"),
 };

@@ -397,3 +397,98 @@ export interface QuotaResponse {
   groups?: QuotaGroupInfo[];
   models: QuotaModelInfo[];
 }
+
+// ── Input suggestions (/ slash commands & @ mentions) ──
+
+export type SlashCategory = "command" | "workflow" | "skill";
+
+export interface SlashSuggestion {
+  name: string;
+  description: string;
+  category: SlashCategory;
+  isBuiltin?: boolean;
+}
+
+export type MentionType = "file" | "folder" | "rule" | "mcp" | "conversation";
+
+export interface MentionSuggestion {
+  type: MentionType;
+  label: string;
+  insertText: string;
+  detail?: string;
+}
+
+// ── Token statistics ──
+
+export interface TokenBucket {
+  requests: number;
+  uncached: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  thinking: number;
+  /** uncached + cacheRead + cacheWrite + output (output already includes thinking). */
+  total: number;
+}
+
+export interface LatestRequestStats {
+  model: string;
+  output: number | null;
+  reply: number | null;
+  thinking: number | null;
+  ttftSec: number | null;
+  streamingSec: number | null;
+  durationSec: number | null;
+  tps: number | null;
+}
+
+export interface ConversationTokenStats {
+  cascadeId: string;
+  found: boolean;
+  contextTokens: number;
+  maxContextTokens: number;
+  uncachedIn: number;
+  cachedIn: number;
+  latestRequest: LatestRequestStats | null;
+  compactionCount: number;
+  totals: TokenBucket;
+  activeEpoch: {
+    turn0Tokens: number;
+    outputTokens: number;
+    thinkingTokens: number;
+  };
+  lastStepEpochMs: number;
+}
+
+export interface DailyModelUsage extends TokenBucket {
+  name: string;
+}
+
+export interface DailyTokenUsage extends TokenBucket {
+  date: string;
+  models: DailyModelUsage[];
+}
+
+export interface ModelFamilyUsage extends TokenBucket {
+  family: string;
+  variants: Array<TokenBucket & { name: string }>;
+}
+
+export interface TokenUsageSummary {
+  timezone: string;
+  generatedAt: string;
+  scannedFiles: number;
+  periods: {
+    today: TokenBucket;
+    week: TokenBucket;
+    month: TokenBucket;
+    allTime: TokenBucket;
+  };
+  days: DailyTokenUsage[];
+  models: {
+    today: ModelFamilyUsage[];
+    week: ModelFamilyUsage[];
+    month: ModelFamilyUsage[];
+    allTime: ModelFamilyUsage[];
+  };
+}

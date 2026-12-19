@@ -198,6 +198,63 @@
     max-height: 120px;
   }
 
+  .suggestion-menu {
+    max-height: 220px;
+  }
+
+  .suggestion-item {
+    min-height: 44px;
+    padding: 9px 10px;
+  }
+
+  .suggestion-title {
+    font-size: 14px;
+  }
+
+  .suggestion-subtitle {
+    font-size: 12px;
+  }
+
+  .token-capsule-btn {
+    padding: 4px 8px;
+    font-size: 10.5px;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .token-capsule-btn::-webkit-scrollbar {
+    display: none;
+  }
+
+  .quota-capsule-btn {
+    flex: 0 1 auto;
+  }
+
+  .token-popover {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+  }
+
+  .token-period-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .token-breakdown-grid {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+
+  .token-trend-bars {
+    gap: 3px;
+  }
+
+  .token-trend-bar-btn {
+    padding: 0 1px;
+  }
+
   /* ── Step cards ── */
 
   .step-card-header {

@@ -443,6 +443,13 @@ function ChatView() {
             defaultModel={settings.defaultModel}
             onModelChange={(model) => updateSettings({ defaultModel: model })}
             defaultPlannerType={settings.defaultPlannerType}
+            workspaceUri={
+              activeConv?.summary.workspaces?.[0]?.workspaceFolderAbsoluteUri ??
+              currentWorkspaceUri
+            }
+            cascadeId={activeId}
+            targetApp={settings.targetApp}
+            tokenRefreshKey={stepsRefreshKey}
           />
         )}
       </div>

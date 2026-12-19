@@ -10,6 +10,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { IconChevronLeft, IconCheck } from "./Icons";
+import { TokenUsageSection } from "./TokenUsageSection";
 import { api } from "../api/client";
 import { DEFAULT_LOCALE, useI18n, type Locale } from "../i18n";
 import {
@@ -411,6 +412,9 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
             </>
           )}
         </div>
+
+        {/* ── Token Usage ── */}
+        <TokenUsageSection targetApp={settings.targetApp} />
 
         {/* ── Language ── */}
         <div className="settings-section">
