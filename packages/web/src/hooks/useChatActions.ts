@@ -5,12 +5,13 @@ import { draftStore } from "./useDraftText";
 import { slugFromUri } from "./useWorkspaces";
 import { markCustomTitleId } from "../utils/conversationTitle";
 import type { ConversationPatch } from "./useConversations";
-import type { ChatMessage, MediaAttachment } from "../types";
+import type { ChatMessage, MediaAttachment, PermissionPreset } from "../types";
 import type { PlannerType } from "../components/ChatInput";
 
 interface UseChatActionsArgs {
   activeId: string | null;
   currentWorkspaceUri: string | undefined;
+  currentProjectId: string | null;
   projectSlug: string | undefined;
   refresh: () => void;
   conversations: {
@@ -50,6 +51,10 @@ interface UseChatActionsResult {
   handleRename: (id: string, title: string) => Promise<void>;
   handleTogglePin: (id: string, pinned: boolean) => Promise<void>;
   handleToggleArchive: (id: string, archived: boolean) => Promise<void>;
+  handlePermissionPresetChange: (
+    id: string,
+    permissionPreset: PermissionPreset,
+  ) => Promise<void>;
   chatUrl: (convId: string) => string;
   /** Trigger a non-destructive step re-fetch (e.g. after permission approval). */
   triggerSoftRefresh: () => void;
@@ -62,6 +67,7 @@ interface UseChatActionsResult {
 export function useChatActions({
   activeId,
   currentWorkspaceUri,
+  currentProjectId,
   projectSlug,
   refresh,
   conversations,
@@ -141,12 +147,19 @@ export function useChatActions({
 
         // Lazy session creation: create on first message
         if (!cascadeId) {
+          const isStandalone = currentProjectId === null;
           const result = await api.startConversation(
-            currentWorkspaceUri || undefined,
+            isStandalone ? undefined : currentWorkspaceUri || undefined,
             granted,
+            currentProjectId
+              ? { projectId: currentProjectId }
+              : { noProject: true },
           );
           cascadeId = result.cascadeId;
-          navigate(`/${projectSlug}/${cascadeId}`, { replace: true });
+          const targetSlug = isStandalone
+            ? "standalone"
+            : (projectSlug ?? "unknown");
+          navigate(`/${targetSlug}/${cascadeId}`, { replace: true });
         }
 
         await api.sendMessage(
@@ -180,7 +193,14 @@ export function useChatActions({
         setOptimisticMessages((prev) => [...prev, errorMsg]);
       }
     },
-    [activeId, refresh, currentWorkspaceUri, projectSlug, navigate],
+    [
+      activeId,
+      refresh,
+      currentWorkspaceUri,
+      currentProjectId,
+      projectSlug,
+      navigate,
+    ],
   );
 
   const handleStop = useCallback(async () => {
@@ -267,6 +287,13 @@ export function useChatActions({
     [applyConversationPatch],
   );
 
+  const handlePermissionPresetChange = useCallback(
+    async (id: string, permissionPreset: PermissionPreset) => {
+      await applyConversationPatch(id, { permissionPreset });
+    },
+    [applyConversationPatch],
+  );
+
   const triggerSoftRefresh = useCallback(() => {
     setStepsRefreshKey((k) => k + 1);
   }, []);
@@ -285,6 +312,7 @@ export function useChatActions({
     handleRename,
     handleTogglePin,
     handleToggleArchive,
+    handlePermissionPresetChange,
     chatUrl,
     triggerSoftRefresh,
   };

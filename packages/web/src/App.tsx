@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import {
   Routes,
   Route,
@@ -12,7 +12,10 @@ import { ChatHeader } from "./components/ChatHeader";
 import { ChatPanel } from "./components/ChatPanel";
 import { ChatInput } from "./components/ChatInput";
 import { SettingsPanel } from "./components/SettingsPanel";
-import { WorkspaceSelector } from "./components/WorkspaceSelector";
+import {
+  WorkspaceSelector,
+  type SelectableTarget,
+} from "./components/WorkspaceSelector";
 import { IconFolder } from "./components/Icons";
 import { useConversations } from "./hooks/useConversations";
 import { usePolling } from "./hooks/usePolling";
@@ -27,7 +30,12 @@ import {
   getCustomTitleIds,
   resolveConversationTitle,
 } from "./utils/conversationTitle";
-import type { AskQuestionEntry, HealthResponse, MediaAttachment } from "./types";
+import type {
+  AskQuestionEntry,
+  HealthResponse,
+  MediaAttachment,
+  PermissionPreset,
+} from "./types";
 import type { PlannerType } from "./components/ChatInput";
 
 export default function App() {
@@ -87,6 +95,7 @@ function ChatView() {
   const isMobile = () => window.innerWidth <= 480;
   const {
     conversations,
+    projects,
     loading,
     refresh,
     optimisticRemove,
@@ -99,12 +108,62 @@ function ChatView() {
   );
 
   // ── Hooks ──
-  const { workspaces, currentWorkspaceUri } = useWorkspaces(
-    conversations,
-    projectSlug,
-  );
+  const { currentWorkspaceUri } = useWorkspaces(conversations, projectSlug);
   const { draftText, handleDraftChange } = useDraftText(activeId);
   const { settings, updateSettings } = useClientSettings();
+
+  // Resolve the selected project target for new conversations.
+  // URL query `?projectId=<id>` takes priority (set when clicking "+" on a
+  // project group header or switching in WorkspaceSelector).
+  const queryProjectId = useMemo(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get("projectId");
+  }, [location.search]);
+
+  const activeConv = conversations.find((c) => c.id === activeId);
+
+  const selectedProject = useMemo(() => {
+    if (queryProjectId === "none" || projectSlug === "standalone") {
+      return null;
+    }
+    if (queryProjectId) {
+      return projects.find((p) => p.id === queryProjectId) ?? null;
+    }
+    if (projectSlug) {
+      const lowerSlug = projectSlug.toLowerCase();
+      return (
+        projects.find(
+          (p) =>
+            p.id === projectSlug ||
+            p.name.toLowerCase() === lowerSlug ||
+            p.folderUris.some(
+              (uri) => slugFromUri(uri).toLowerCase() === lowerSlug,
+            ),
+        ) ?? null
+      );
+    }
+    return null;
+  }, [queryProjectId, projectSlug, projects]);
+
+  const currentProjectId: string | null = selectedProject?.id ?? null;
+  const effectiveWorkspaceUri =
+    selectedProject?.folderUris[0] ??
+    (currentProjectId === null ? undefined : currentWorkspaceUri);
+
+  const selectableTargets = useMemo<SelectableTarget[]>(() => {
+    const items: SelectableTarget[] = projects.map((p) => ({
+      key: p.id,
+      label: p.name,
+      projectId: p.id,
+      folderUri: p.folderUris[0],
+    }));
+    items.push({
+      key: "none",
+      label: t.noWorkspace,
+      projectId: null,
+    });
+    return items;
+  }, [projects, t.noWorkspace]);
 
   const previousTargetApp = useRef(settings.targetApp);
   useEffect(() => {
@@ -114,7 +173,6 @@ function ChatView() {
     refreshHealth();
   }, [refresh, refreshHealth, settings.targetApp]);
 
-  const activeConv = conversations.find((c) => c.id === activeId);
   const isRunning = activeConv?.summary.status === "CASCADE_RUN_STATUS_RUNNING";
   const connected = !!health && health.languageServers.length > 0;
 
@@ -132,12 +190,20 @@ function ChatView() {
     handleRename: rawHandleRename,
     handleTogglePin,
     handleToggleArchive,
+    handlePermissionPresetChange,
     chatUrl,
     triggerSoftRefresh,
   } = useChatActions({
     activeId,
-    currentWorkspaceUri,
-    projectSlug,
+    currentWorkspaceUri: effectiveWorkspaceUri,
+    currentProjectId,
+    projectSlug: selectedProject?.folderUris[0]
+      ? slugFromUri(selectedProject.folderUris[0])
+      : selectedProject
+        ? encodeURIComponent(selectedProject.name)
+        : currentProjectId === null
+          ? "standalone"
+          : projectSlug,
     refresh,
     conversations,
     optimisticRemove,
@@ -264,11 +330,51 @@ function ChatView() {
   );
 
   // ── Navigate helpers ──
+  const navigateToNewInProject = useCallback(
+    (projectId: string | null, folderUri?: string) => {
+      if (projectId === null) {
+        navigate("/standalone?projectId=none");
+      } else {
+        const proj = projects.find((p) => p.id === projectId);
+        const uri = folderUri ?? proj?.folderUris[0];
+        const slug = uri
+          ? slugFromUri(uri)
+          : encodeURIComponent(proj?.name ?? projectId);
+        navigate(`/${slug}?projectId=${encodeURIComponent(projectId)}`);
+      }
+      setOptimisticMessages([]);
+      if (isMobile()) setSidebarOpen(false);
+    },
+    [navigate, projects, setOptimisticMessages],
+  );
+
   const handleNew = useCallback(() => {
-    navigate(`/${projectSlug ?? "unknown"}`);
-    setOptimisticMessages([]);
-    if (isMobile()) setSidebarOpen(false);
-  }, [navigate, projectSlug, setOptimisticMessages]);
+    navigateToNewInProject(currentProjectId, selectedProject?.folderUris[0]);
+  }, [navigateToNewInProject, currentProjectId, selectedProject]);
+
+  const activePermissionPreset: PermissionPreset =
+    activeConv?.summary.annotations?.permissionPreset ??
+    settings.defaultPermissionPreset ??
+    "AGENT_PERMISSION_PRESET_REQUEST_REVIEW";
+
+  const handleSelectPermissionPreset = useCallback(
+    (preset: PermissionPreset) => {
+      if (activeId) {
+        void handlePermissionPresetChange(activeId, preset);
+      } else {
+        updateSettings({ defaultPermissionPreset: preset });
+      }
+    },
+    [activeId, handlePermissionPresetChange, updateSettings],
+  );
+
+  const headerProjectName = activeId
+    ? activeConv?.summary.projectName ??
+      (activeConv?.summary.projectId
+        ? projects.find((p) => p.id === activeConv.summary.projectId)?.name
+        : undefined) ??
+      t.noWorkspace
+    : selectedProject?.name ?? t.noWorkspace;
 
   // Header info
   const headerTitle = activeId
@@ -321,6 +427,7 @@ function ChatView() {
     >
       <Sidebar
         conversations={conversations}
+        projects={projects}
         activeId={activeId}
         onSelect={(id) => {
           setOptimisticMessages([]);
@@ -328,6 +435,7 @@ function ChatView() {
           if (isMobile()) setSidebarOpen(false);
         }}
         onNew={handleNew}
+        onNewInProject={navigateToNewInProject}
         onDelete={handleDelete}
         onRename={handleRename}
         onTogglePin={handleTogglePin}
@@ -351,7 +459,7 @@ function ChatView() {
       <div className="main-panel">
         <ChatHeader
           title={headerTitle}
-          projectName={projectSlug ?? undefined}
+          projectName={headerProjectName}
           targetApp={settings.targetApp}
           onTargetAppChange={(app) => updateSettings({ targetApp: app })}
           onMenuToggle={() => setSidebarOpen(true)}
@@ -378,6 +486,7 @@ function ChatView() {
             totalStepCount={activeConv?.summary.stepCount}
             isConversationRunning={isRunning}
             browserNotificationsEnabled={settings.browserNotificationsEnabled}
+            autoTranslatePlan={settings.autoTranslatePlan !== false}
             conversationTitle={headerTitle}
             onSidebarRefresh={refresh}
           />
@@ -454,18 +563,17 @@ function ChatView() {
                   </svg>
                 </div>
                 <div className="chat-empty-text">{t.startConversation}</div>
-                {workspaces.length > 0 && currentWorkspaceUri ? (
+                {selectableTargets.length > 0 ? (
                   <WorkspaceSelector
-                    workspaces={workspaces}
-                    selected={currentWorkspaceUri}
-                    onSelect={(uri) => {
-                      const slug = slugFromUri(uri);
-                      navigate(`/${slug}`);
+                    targets={selectableTargets}
+                    selectedKey={currentProjectId ?? "none"}
+                    onSelect={(target) => {
+                      navigateToNewInProject(target.projectId, target.folderUri);
                     }}
                   />
                 ) : (
                   <div className="chat-empty-project">
-                    <IconFolder size={13} /> {projectSlug ?? t.others}
+                    <IconFolder size={13} /> {headerProjectName}
                   </div>
                 )}
               </div>
@@ -483,9 +591,11 @@ function ChatView() {
             defaultModel={settings.defaultModel}
             onModelChange={(model) => updateSettings({ defaultModel: model })}
             defaultPlannerType={settings.defaultPlannerType}
+            permissionPreset={activePermissionPreset}
+            onPermissionPresetChange={handleSelectPermissionPreset}
             workspaceUri={
               activeConv?.summary.workspaces?.[0]?.workspaceFolderAbsoluteUri ??
-              currentWorkspaceUri
+              effectiveWorkspaceUri
             }
             cascadeId={activeId}
             targetApp={settings.targetApp}

@@ -349,6 +349,108 @@
   font-weight: 600;
 }
 
+/* ── Execution permission preset selector (desktop-parity) ── */
+
+.permission-selector-btn {
+  width: auto;
+  padding: 6px 9px 6px 10px;
+}
+
+.permission-trigger-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.permission-selector-dropdown {
+  left: auto;
+  right: 0;
+  width: 280px;
+  min-width: 240px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+}
+
+.permission-dropdown-header {
+  padding: 4px 10px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-tertiary);
+}
+
+.permission-option {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--transition-fast);
+}
+
+.permission-option:hover {
+  background: rgb(var(--c-lift) / 0.06);
+}
+
+.permission-option.active {
+  background: rgb(var(--c-accent) / 0.12);
+}
+
+.permission-option-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.permission-option.active .permission-option-icon {
+  color: var(--text-accent);
+}
+
+.permission-option-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.permission-option-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.permission-option.active .permission-option-label {
+  color: var(--text-accent);
+}
+
+.permission-option-desc {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  line-height: 1.4;
+}
+
+.permission-option-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  color: var(--text-accent);
+  flex-shrink: 0;
+}
+
 /* ── / and @ suggestion menu ── */
 
 .suggestion-menu {
@@ -490,8 +592,8 @@
 }
 
 .token-capsule-btn.token-warn {
-  border-color: rgba(245, 158, 11, 0.45);
-  color: #f59e0b;
+  border-color: rgb(var(--c-warn) / 0.45);
+  color: rgb(var(--c-warn));
 }
 
 .token-capsule-btn.token-danger {
@@ -534,8 +636,8 @@
 }
 
 .token-capsule-badge.token-badge-warn {
-  background: rgba(245, 158, 11, 0.14);
-  color: #f59e0b;
+  background: rgb(var(--c-warn) / 0.14);
+  color: rgb(var(--c-warn));
 }
 
 .token-popover {
@@ -636,7 +738,7 @@
 }
 
 .token-section-val.token-warn {
-  color: #f59e0b;
+  color: rgb(var(--c-warn));
 }
 
 .token-section-val.token-danger {

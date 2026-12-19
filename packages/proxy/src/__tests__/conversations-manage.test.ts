@@ -38,7 +38,28 @@ vi.mock("../metadata.js", async (importOriginal) => {
   return {
     ...actual,
     scanDiskConversations: mockScanDiskConversations,
-    getProjectNameMap: async () => new Map([["proj-1", "DemoProject"]]),
+    getProjectNameMap: async () =>
+      new Map([
+        ["proj-1", "DemoProject"],
+        ["proj-sidecar", "agy-capsule/agy_capsule"],
+      ]),
+    getProjects: async (opts?: { includeSidecars?: boolean }) => {
+      const all = [
+        {
+          id: "proj-1",
+          name: "DemoProject",
+          folderUris: ["file:///d%3A/DemoProject"],
+          isSidecar: false,
+        },
+        {
+          id: "proj-sidecar",
+          name: "agy-capsule/agy_capsule",
+          folderUris: [],
+          isSidecar: true,
+        },
+      ];
+      return opts?.includeSidecars ? all : all.filter((p) => !p.isSidecar);
+    },
   };
 });
 
@@ -106,6 +127,7 @@ describe("conversation management routes", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       trajectorySummaries: Record<string, Record<string, unknown>>;
+      projects: { id: string; name: string; folderUris: string[] }[];
     };
 
     expect(mockRpcCallService).toHaveBeenCalledWith(
@@ -116,6 +138,8 @@ describe("conversation management routes", () => {
     );
     expect(body.trajectorySummaries["c-active"].pinned).toBe(true);
     expect(body.trajectorySummaries["c-active"].archived).toBe(false);
+    expect(body.trajectorySummaries["c-active"].projectId).toBeUndefined();
+    expect(body.trajectorySummaries["c-active"].projectName).toBeUndefined();
     expect(body.trajectorySummaries["c-active"].promptSummary).toBe(
       "帮我查一下港股走势",
     );
@@ -124,8 +148,90 @@ describe("conversation management routes", () => {
       promptSummary: "旧任务记录",
       archived: true,
       pinned: false,
+      projectId: "proj-1",
       projectName: "DemoProject",
     });
+    expect(body.projects).toEqual([
+      {
+        id: "proj-1",
+        name: "DemoProject",
+        folderUris: ["file:///d%3A/DemoProject"],
+      },
+    ]);
+  });
+
+  it("clears stale projectId/projectName when ListConversations omits projectId", async () => {
+    mockRpcCall.mockResolvedValue({
+      trajectorySummaries: {
+        "c-stale": {
+          summary: "Stale Project",
+          stepCount: 2,
+          lastModifiedTime: "2026-12-19T08:00:00Z",
+          status: "CASCADE_RUN_STATUS_IDLE",
+          projectName: "DemoProject",
+          trajectoryMetadata: { projectId: "proj-1" },
+          workspaces: [{ workspaceFolderAbsoluteUri: "file:///d:/DemoProject" }],
+        },
+      },
+    });
+    mockRpcCallService.mockResolvedValue({
+      conversations: [
+        {
+          id: "c-stale",
+          metadata: {},
+          annotations: {},
+          state: { runState: "RUN_STATE_IDLE" },
+        },
+      ],
+    });
+
+    const res = await makeApp().request("/api/conversations");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      trajectorySummaries: Record<string, Record<string, unknown>>;
+    };
+    expect(body.trajectorySummaries["c-stale"].projectId).toBeUndefined();
+    expect(body.trajectorySummaries["c-stale"].projectName).toBeUndefined();
+  });
+
+  it("creates conversation in a desktop project via CreateConversation when projectId is supplied", async () => {
+    mockRpcCallService.mockResolvedValueOnce({
+      conversation: { id: "c-new-proj" },
+    });
+
+    const res = await makeApp().request("/api/conversations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectId: "proj-1", fileAccessGranted: true }),
+    });
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body).toEqual({ cascadeId: "c-new-proj", projectId: "proj-1" });
+    expect(mockRpcCallService).toHaveBeenCalledWith(
+      CONVERSATION_SERVICE_PREFIX,
+      "CreateConversation",
+      { projectId: "proj-1" },
+      ls,
+    );
+    expect(mockRpcCall).not.toHaveBeenCalled();
+  });
+
+  it("skips auto-injecting workspaceUri when noProject is true", async () => {
+    mockRpcCall.mockResolvedValueOnce({ cascadeId: "c-standalone" });
+
+    const res = await makeApp().request("/api/conversations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ noProject: true, fileAccessGranted: true }),
+    });
+    expect(res.status).toBe(201);
+    expect(mockRpcCall).toHaveBeenCalledWith(
+      "StartCascade",
+      expect.not.objectContaining({
+        workspaceFolderAbsoluteUri: expect.anything(),
+      }),
+      ls,
+    );
   });
 
   it("updates annotations via PATCH /api/conversations/:id and rejects invalid payloads", async () => {
@@ -163,6 +269,35 @@ describe("conversation management routes", () => {
         annotations: { title: "新标题", pinned: true, archived: false },
       },
       ls,
+    );
+  });
+
+  it("updates permissionPreset via UpdateConversationAnnotations with mergeAnnotations", async () => {
+    mockRpcForConversation.mockResolvedValueOnce({});
+
+    const bad = await makeApp().request("/api/conversations/c-1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ permissionPreset: "INVALID_MODE" }),
+    });
+    expect(bad.status).toBe(400);
+
+    const ok = await makeApp().request("/api/conversations/c-1", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        permissionPreset: "AGENT_PERMISSION_PRESET_TURBO",
+      }),
+    });
+    expect(ok.status).toBe(200);
+    expect(mockRpcForConversation).toHaveBeenCalledWith(
+      "UpdateConversationAnnotations",
+      "c-1",
+      {
+        cascadeIds: ["c-1"],
+        annotations: { permissionPreset: "AGENT_PERMISSION_PRESET_TURBO" },
+        mergeAnnotations: true,
+      },
     );
   });
 

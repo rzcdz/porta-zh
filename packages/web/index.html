@@ -9,6 +9,27 @@
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
     />
     <meta name="theme-color" content="#0d0f13" />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem("porta:settings");
+          var mode = raw ? JSON.parse(raw).theme : "dark";
+          var resolved =
+            mode === "light" || mode === "dark"
+              ? mode
+              : mode === "system" &&
+                  window.matchMedia &&
+                  window.matchMedia("(prefers-color-scheme: light)").matches
+                ? "light"
+                : "dark";
+          document.documentElement.dataset.theme = resolved;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) {
+            meta.setAttribute("content", resolved === "light" ? "#f6f7f9" : "#0d0f13");
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta

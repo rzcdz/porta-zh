@@ -1,10 +1,14 @@
 /* ── Porta Design System ── */
 
-:root {
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
   /* ── Primitives — RGB triplets for alpha composition ── */
   --c-accent: 108 139 239;
   --c-success: 76 175 80;
   --c-error: 239 83 80;
+  --c-warn: 245 158 11;
   --c-lift: 255 255 255; /* Surface elevation tint (invert for light theme) */
 
   /* ── Backgrounds ── */
@@ -55,6 +59,46 @@
   /* ── Transitions ── */
   --transition-fast: 120ms ease;
   --transition-normal: 200ms ease;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* ── Primitives ── */
+  --c-accent: 67 104 226;
+  --c-success: 22 163 74;
+  --c-error: 220 38 38;
+  --c-warn: 180 83 9;
+  --c-lift: 15 23 42;
+
+  /* ── Backgrounds ── */
+  --bg-primary: #ffffff;
+  --bg-secondary: #f6f7f9;
+  --bg-tertiary: #eef0f4;
+  --bg-surface: #ffffff;
+  --bg-hover: #eaedf2;
+  --bg-active: #e2e7f4;
+
+  /* ── Borders ── */
+  --border-subtle: #e5e7eb;
+  --border-default: #d1d5db;
+  --border-focus: rgb(var(--c-accent));
+
+  /* ── Text ── */
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-tertiary: #6b7280;
+  --text-accent: #2f55d4;
+  --text-on-solid: #ffffff;
+
+  /* ── Accent derived ── */
+  --accent: rgb(var(--c-accent));
+  --accent-hover: #2f55d4;
+
+  /* ── Shadows ── */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 10px 30px rgba(15, 23, 42, 0.14);
 }
 
 /* ── Reset ── */

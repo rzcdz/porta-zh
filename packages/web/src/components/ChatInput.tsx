@@ -10,12 +10,19 @@ import {
   type ActiveTrigger,
   type SuggestionOption,
 } from "./SuggestionMenu";
-import { IconPaperclip } from "./Icons";
+import {
+  IconPaperclip,
+  IconLock,
+  IconShield,
+  IconShieldAlert,
+  IconCheck,
+} from "./Icons";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import type {
   MediaAttachment,
   MentionSuggestion,
+  PermissionPreset,
   SlashSuggestion,
   TargetApp,
 } from "../types";
@@ -48,6 +55,10 @@ interface Props {
   onModelChange?: (model: string) => void;
   /** Default planner type from client settings. */
   defaultPlannerType?: PlannerType;
+  /** Current execution permission preset for this conversation. */
+  permissionPreset?: PermissionPreset;
+  /** Called when the user selects an execution permission preset. */
+  onPermissionPresetChange?: (preset: PermissionPreset) => void;
   /** Active workspace URI used for / and @ suggestions. */
   workspaceUri?: string;
   /** Active conversation ID used for live token telemetry capsule. */
@@ -63,69 +74,119 @@ interface AttachmentPreview {
   dataUrl: string;
 }
 
-function PlannerTypeSelector({
-  plannerType,
+function PermissionPresetSelector({
+  value,
   onSelect,
 }: {
-  plannerType: PlannerType;
-  onSelect: (v: PlannerType) => void;
+  value: PermissionPreset;
+  onSelect: (v: PermissionPreset) => void;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  const options: { value: PlannerType; label: string; desc: string }[] = [
+  const options: {
+    value: PermissionPreset;
+    label: string;
+    desc: string;
+    icon: React.ReactNode;
+  }[] = [
     {
-      value: "conversational",
-      label: t.plannerFastLabel,
-      desc: t.plannerFastDesc,
+      value: "AGENT_PERMISSION_PRESET_REQUEST_REVIEW",
+      label: t.permRequestReviewLabel,
+      desc: t.permRequestReviewDesc,
+      icon: <IconLock size={14} />,
     },
     {
-      value: "planning",
-      label: t.plannerPlanLabel,
-      desc: t.plannerPlanDesc,
+      value: "AGENT_PERMISSION_PRESET_AUTO",
+      label: t.permAutoLabel,
+      desc: t.permAutoDesc,
+      icon: <IconShield size={14} />,
+    },
+    {
+      value: "AGENT_PERMISSION_PRESET_TURBO",
+      label: t.permTurboLabel,
+      desc: t.permTurboDesc,
+      icon: <IconShieldAlert size={14} />,
     },
   ];
 
   useEffect(() => {
     if (!open) return;
-    const handler = (e: MouseEvent) => {
+    const handler = (e: MouseEvent | TouchEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
         setOpen(false);
       }
     };
+    const keyHandler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("touchstart", handler, { passive: true });
+    document.addEventListener("keydown", keyHandler);
+    return () => {
+      document.removeEventListener("mousedown", handler);
+      document.removeEventListener("touchstart", handler);
+      document.removeEventListener("keydown", keyHandler);
+    };
   }, [open]);
 
-  const activeLabel =
-    options.find((o) => o.value === plannerType)?.label ?? t.plannerFastLabel;
+  const active =
+    options.find((o) => o.value === value) ?? options[0];
 
   return (
-    <div className="model-selector" ref={ref}>
+    <div className="model-selector permission-selector" ref={ref}>
       <button
-        className="model-selector-btn"
+        type="button"
+        className="model-selector-btn permission-selector-btn"
         onClick={() => setOpen((v) => !v)}
-        title={t.selectPlannerMode}
+        title={t.selectPermissionPreset}
+        aria-haspopup="menu"
+        aria-expanded={open}
       >
-        <span className="model-selector-label">{activeLabel}</span>
+        <span className="permission-trigger-icon" aria-hidden="true">
+          {active.icon}
+        </span>
+        <span className="model-selector-label">{active.label}</span>
         <span className="model-selector-caret">▾</span>
       </button>
       {open && (
-        <div className="model-selector-dropdown">
-          {options.map((opt) => (
-            <button
-              key={opt.value}
-              className={`model-option ${plannerType === opt.value ? "active" : ""}`}
-              onClick={() => {
-                onSelect(opt.value);
-                setOpen(false);
-              }}
-            >
-              <span className="model-option-label">{opt.label}</span>
-              <span className="model-option-meta">{opt.desc}</span>
-            </button>
-          ))}
+        <div
+          className="model-selector-dropdown permission-selector-dropdown"
+          role="menu"
+        >
+          <div className="permission-dropdown-header">
+            {t.permissionPresetHeader}
+          </div>
+          {options.map((opt) => {
+            const isActive = opt.value === active.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={isActive}
+                className={`permission-option${isActive ? " active" : ""}`}
+                onClick={() => {
+                  onSelect(opt.value);
+                  setOpen(false);
+                }}
+              >
+                <span className="permission-option-icon" aria-hidden="true">
+                  {opt.icon}
+                </span>
+                <span className="permission-option-body">
+                  <span className="permission-option-label">{opt.label}</span>
+                  <span className="permission-option-desc">{opt.desc}</span>
+                </span>
+                {isActive && (
+                  <span className="permission-option-check" aria-hidden="true">
+                    <IconCheck size={14} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
@@ -142,6 +203,8 @@ export function ChatInput({
   defaultModel,
   onModelChange,
   defaultPlannerType,
+  permissionPreset,
+  onPermissionPresetChange,
   workspaceUri,
   cascadeId,
   targetApp,
@@ -165,12 +228,23 @@ export function ChatInput({
   );
 
   const effectivePlanner = defaultPlannerType ?? "conversational";
-  const [plannerType, setPlannerType] = useState<PlannerType>(effectivePlanner);
+  const plannerType: PlannerType = effectivePlanner;
+  const effectivePermission: PermissionPreset =
+    permissionPreset ?? "AGENT_PERMISSION_PRESET_REQUEST_REVIEW";
+  const [localPermission, setLocalPermission] =
+    useState<PermissionPreset>(effectivePermission);
 
-  // Sync planner type when settings change
   useEffect(() => {
-    setPlannerType(effectivePlanner);
-  }, [effectivePlanner]);
+    setLocalPermission(effectivePermission);
+  }, [effectivePermission]);
+
+  const handlePermissionSelect = useCallback(
+    (next: PermissionPreset) => {
+      setLocalPermission(next);
+      onPermissionPresetChange?.(next);
+    },
+    [onPermissionPresetChange],
+  );
   const [attachments, setAttachments] = useState<AttachmentPreview[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -686,9 +760,9 @@ export function ChatInput({
               onSelect={handleUserModelSelect}
               onResolveDefault={setModel}
             />
-            <PlannerTypeSelector
-              plannerType={plannerType}
-              onSelect={setPlannerType}
+            <PermissionPresetSelector
+              value={localPermission}
+              onSelect={handlePermissionSelect}
             />
             {isRunning && (
               <button

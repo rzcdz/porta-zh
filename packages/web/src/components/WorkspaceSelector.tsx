@@ -2,13 +2,20 @@ import { useState, useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import { IconFolder } from "./Icons";
 
-interface Props {
-  workspaces: { uri: string; name: string }[];
-  selected: string;
-  onSelect: (uri: string) => void;
+export interface SelectableTarget {
+  key: string;
+  label: string;
+  projectId: string | null;
+  folderUri?: string;
 }
 
-export function WorkspaceSelector({ workspaces, selected, onSelect }: Props) {
+interface Props {
+  targets: SelectableTarget[];
+  selectedKey: string;
+  onSelect: (target: SelectableTarget) => void;
+}
+
+export function WorkspaceSelector({ targets, selectedKey, onSelect }: Props) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -26,7 +33,7 @@ export function WorkspaceSelector({ workspaces, selected, onSelect }: Props) {
   }, [open]);
 
   const activeLabel =
-    workspaces.find((w) => w.uri === selected)?.name ?? t.project;
+    targets.find((item) => item.key === selectedKey)?.label ?? t.noWorkspace;
 
   return (
     <div className="model-selector" ref={ref}>
@@ -45,18 +52,18 @@ export function WorkspaceSelector({ workspaces, selected, onSelect }: Props) {
           className="model-selector-dropdown"
           style={{ bottom: "auto", top: "100%", marginTop: 4, marginBottom: 0 }}
         >
-          {workspaces.map((ws) => {
-            const isActive = ws.uri === selected;
+          {targets.map((item) => {
+            const isActive = item.key === selectedKey;
             return (
               <button
-                key={ws.uri}
+                key={item.key}
                 className={`model-option ${isActive ? "active" : ""}`}
                 onClick={() => {
-                  onSelect(ws.uri);
+                  onSelect(item);
                   setOpen(false);
                 }}
               >
-                <span className="model-option-label">{ws.name}</span>
+                <span className="model-option-label">{item.label}</span>
               </button>
             );
           })}

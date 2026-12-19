@@ -1,8 +1,14 @@
+export type PermissionPreset =
+  | "AGENT_PERMISSION_PRESET_REQUEST_REVIEW"
+  | "AGENT_PERMISSION_PRESET_AUTO"
+  | "AGENT_PERMISSION_PRESET_TURBO";
+
 export interface ConversationAnnotations {
   title?: string;
   archived?: boolean;
   pinned?: boolean;
   starred?: boolean;
+  permissionPreset?: PermissionPreset;
 }
 
 export interface ConversationSummary {
@@ -15,7 +21,12 @@ export interface ConversationSummary {
   workspaces: Workspace[];
   lastUserInputTime?: string;
   lastUserInputStepIndex?: number;
+  projectId?: string;
   projectName?: string;
+  trajectoryMetadata?: {
+    projectId?: string;
+    workspaceUris?: string[];
+  };
   annotations?: ConversationAnnotations;
   promptSummary?: string;
   archived?: boolean;
@@ -37,8 +48,15 @@ export interface Workspace {
   branchName?: string;
 }
 
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  folderUris: string[];
+}
+
 export interface ConversationsResponse {
   trajectorySummaries: Record<string, ConversationSummary>;
+  projects?: ProjectInfo[];
 }
 
 export interface ConversationDetail {
@@ -355,12 +373,17 @@ export interface ChatMessage {
 import type { Locale } from "../i18n";
 
 export type TargetApp = "all" | "antigravity" | "antigravity-ide";
+export type ThemeMode = "dark" | "light" | "system";
 
 // ── Client Settings ──
 
 export interface ClientSettings {
   /** UI language for Porta web interface. */
   language: Locale;
+  /** Color theme preference for Porta web interface. */
+  theme?: ThemeMode;
+  /** Auto-translate emitted English implementation plans/thinking into Chinese (does not affect AI thinking language). */
+  autoTranslatePlan?: boolean;
   /** Model ID used when the user hasn't explicitly picked one per-message. */
   defaultModel: string | null;
   /** Planner type used when the user hasn't explicitly picked one per-message. */
@@ -369,6 +392,8 @@ export interface ClientSettings {
   browserNotificationsEnabled: boolean;
   /** Target application engine filter (antigravity vs antigravity-ide vs all). */
   targetApp: TargetApp;
+  /** Default execution permission preset for new conversations. */
+  defaultPermissionPreset?: PermissionPreset;
 }
 
 // ── Quota ──

@@ -5,6 +5,7 @@ import { useClientSettings } from "../hooks/useClientSettings";
 describe("useClientSettings", () => {
   afterEach(() => {
     localStorage.clear();
+    delete document.documentElement.dataset.theme;
   });
 
   it("restores the selected target engine after a reload", () => {
@@ -31,5 +32,21 @@ describe("useClientSettings", () => {
     );
     const migrated = renderHook(() => useClientSettings());
     expect(migrated.result.current.settings.defaultModel).toBeNull();
+  });
+
+  it("defaults theme to dark, applies data-theme on switch, and persists across reload", () => {
+    const first = renderHook(() => useClientSettings());
+    expect(first.result.current.settings.theme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+
+    act(() => {
+      first.result.current.updateSettings({ theme: "light" });
+    });
+    expect(document.documentElement.dataset.theme).toBe("light");
+    first.unmount();
+
+    const reloaded = renderHook(() => useClientSettings());
+    expect(reloaded.result.current.settings.theme).toBe("light");
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
 });

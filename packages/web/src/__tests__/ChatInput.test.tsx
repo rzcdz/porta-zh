@@ -169,4 +169,27 @@ describe("ChatInput", () => {
       "Gemini 4 Hydrogen (High)",
     );
   });
+
+  it("displays desktop permission preset options and reports selection changes", () => {
+    const mockOnPermissionChange = vi.fn();
+    render(
+      <ChatInput
+        {...defaultProps}
+        permissionPreset="AGENT_PERMISSION_PRESET_AUTO"
+        onPermissionPresetChange={mockOnPermissionChange}
+      />,
+    );
+
+    const trigger = screen.getByTitle("Select execution permission mode");
+    expect(trigger).toHaveTextContent("Auto");
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("menuitemradio", { name: /Request Review/i })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: /Auto/i })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("menuitemradio", { name: /Turbo/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Turbo/i }));
+    expect(mockOnPermissionChange).toHaveBeenCalledWith("AGENT_PERMISSION_PRESET_TURBO");
+    expect(trigger).toHaveTextContent("Turbo");
+  });
 });

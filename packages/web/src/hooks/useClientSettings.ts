@@ -6,18 +6,44 @@
  */
 
 import { useState, useEffect, useCallback } from "react";
-import type { ClientSettings } from "../types";
+import type { ClientSettings, ThemeMode } from "../types";
 import { DEFAULT_LOCALE, setLocale } from "../i18n";
 
 const STORAGE_KEY = "porta:settings";
 
 const DEFAULT_SETTINGS: ClientSettings = {
   language: DEFAULT_LOCALE,
+  theme: "dark",
+  autoTranslatePlan: true,
   defaultModel: null,
   defaultPlannerType: "conversational",
+  defaultPermissionPreset: "AGENT_PERMISSION_PRESET_REQUEST_REVIEW",
   browserNotificationsEnabled: false,
   targetApp: "all",
 };
+
+export function resolveTheme(mode: ThemeMode | undefined): "dark" | "light" {
+  if (mode === "light" || mode === "dark") return mode;
+  if (
+    mode === "system" &&
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: light)").matches
+  ) {
+    return "light";
+  }
+  return "dark";
+}
+
+export function applyTheme(mode: ThemeMode | undefined): void {
+  if (typeof document === "undefined") return;
+  const resolved = resolveTheme(mode);
+  document.documentElement.dataset.theme = resolved;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute("content", resolved === "light" ? "#f6f7f9" : "#0d0f13");
+  }
+}
 
 function readSettings(): ClientSettings {
   try {
@@ -29,6 +55,16 @@ function readSettings(): ClientSettings {
     }
     if (parsed.language !== "zh-CN" && parsed.language !== "en") {
       parsed.language = DEFAULT_LOCALE;
+    }
+    if (
+      parsed.theme !== "dark" &&
+      parsed.theme !== "light" &&
+      parsed.theme !== "system"
+    ) {
+      parsed.theme = "dark";
+    }
+    if (typeof parsed.autoTranslatePlan !== "boolean") {
+      parsed.autoTranslatePlan = true;
     }
     return parsed;
   } catch {
@@ -51,12 +87,32 @@ export function useClientSettings() {
     setLocale(settings.language);
   }, [settings.language]);
 
+  useEffect(() => {
+    applyTheme(settings.theme);
+    if (
+      settings.theme !== "system" ||
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = () => applyTheme("system");
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", onChange);
+      return () => mq.removeEventListener("change", onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, [settings.theme]);
+
   // Listen for cross-tab storage events
   useEffect(() => {
     const handler = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) {
         const next = readSettings();
         setLocale(next.language);
+        applyTheme(next.theme);
         setSettings(next);
       }
     };
@@ -67,6 +123,9 @@ export function useClientSettings() {
   const updateSettings = useCallback((patch: Partial<ClientSettings>) => {
     if (patch.language) {
       setLocale(patch.language);
+    }
+    if (patch.theme) {
+      applyTheme(patch.theme);
     }
     setSettings((prev) => {
       const next = { ...prev, ...patch };

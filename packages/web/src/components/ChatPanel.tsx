@@ -19,6 +19,7 @@ import {
 } from "../utils/optimisticMessages";
 import { renderMarkdown } from "../utils/markdown";
 import { copyToClipboard } from "../utils/clipboard";
+import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { MarkdownContent } from "./MarkdownContent";
 import {
@@ -79,25 +80,91 @@ interface Props {
   totalStepCount?: number;
   isConversationRunning?: boolean;
   browserNotificationsEnabled?: boolean;
+  autoTranslatePlan?: boolean;
   conversationTitle?: string;
   /** Called when the WS reports the agent went idle — triggers sidebar refresh. */
   onSidebarRefresh?: () => void;
 }
 
-/** Collapsible implementation plan block */
+function planNeedsChineseTranslation(text: string): boolean {
+  const stripped = text
+    .replace(/```[\s\S]*?```/g, "")
+    .replace(/`[^`]*`/g, "")
+    .replace(/[^A-Za-z\u4e00-\u9fff]/g, "");
+  if (stripped.length < 8) return false;
+  const cjk = (stripped.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  return cjk / stripped.length < 0.35;
+}
+
+/** Collapsible implementation plan block with optional post-output real-time translation */
 function ImplementationPlanBlock({
   plan,
   duration,
   live = false,
+  autoTranslate = true,
 }: {
   plan: string;
   duration?: string;
   live?: boolean;
+  autoTranslate?: boolean;
 }) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(live);
-  const renderedPlan = useMemo(() => renderMarkdown(plan), [plan]);
+  const [translated, setTranslated] = useState<string | null>(null);
+  const [translating, setTranslating] = useState(false);
+  const [viewOverride, setViewOverride] = useState<"original" | "translated" | null>(
+    null,
+  );
+  const lastTranslatedPlanRef = useRef<string>("");
+  const reqSeqRef = useRef(0);
+
+  const canTranslate = useMemo(() => planNeedsChineseTranslation(plan), [plan]);
+  const wantsTranslation =
+    canTranslate &&
+    (viewOverride === "translated" ||
+      (viewOverride === null && autoTranslate && locale === "zh-CN"));
+
+  useEffect(() => {
+    if (!open || !wantsTranslation) return;
+    if (lastTranslatedPlanRef.current === plan) return;
+    if (typeof api.translate !== "function") return;
+
+    const seq = ++reqSeqRef.current;
+    const delayMs = live ? 600 : 0;
+
+    const timer = window.setTimeout(() => {
+      setTranslating(true);
+      void api
+        .translate(plan, "zh-CN")
+        .then((res) => {
+          if (reqSeqRef.current !== seq) return;
+          if (!res.skipped && res.translated) {
+            setTranslated(res.translated);
+            lastTranslatedPlanRef.current = plan;
+          }
+        })
+        .catch(() => {
+          // Silently fall back to original text if translation fails
+        })
+        .finally(() => {
+          if (reqSeqRef.current === seq) {
+            setTranslating(false);
+          }
+        });
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [open, wantsTranslation, plan, live]);
+
+  const showingTranslation = wantsTranslation && translated !== null;
+  const displayedPlan = showingTranslation ? translated : plan;
+  const renderedPlan = useMemo(
+    () => renderMarkdown(displayedPlan),
+    [displayedPlan],
+  );
   let durationLabel = "";
   if (duration) {
     const match = duration.match(/([\d.]+)s/);
@@ -135,11 +202,27 @@ function ImplementationPlanBlock({
       <div className="implementation-plan-content">
         <MarkdownContent html={renderedPlan} />
         <div className="implementation-plan-actions">
+          {translating && (
+            <span className="implementation-plan-translating">
+              {t.planTranslating}
+            </span>
+          )}
+          {canTranslate && (
+            <button
+              type="button"
+              className={`implementation-plan-translate-btn${showingTranslation ? " active" : ""}`}
+              onClick={() => {
+                setViewOverride(showingTranslation ? "original" : "translated");
+              }}
+            >
+              {showingTranslation ? t.planShowOriginal : t.planShowTranslated}
+            </button>
+          )}
           <button
             className="msg-action-btn implementation-plan-copy"
             title={t.copyImplementationPlan}
             onClick={() => {
-              void copyToClipboard(plan).then((ok) => {
+              void copyToClipboard(displayedPlan).then((ok) => {
                 if (!ok) return;
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
@@ -226,9 +309,11 @@ function MsgIcon({ name }: { name?: string }) {
 function PinnedImplementationPlanMessage({
   implementationPlan,
   live,
+  autoTranslatePlan = true,
 }: {
   implementationPlan: LiveImplementationPlan;
   live: boolean;
+  autoTranslatePlan?: boolean;
 }) {
   return (
     <div className="message assistant pinned-implementation-plan-message">
@@ -241,6 +326,7 @@ function PinnedImplementationPlanMessage({
           plan={implementationPlan.plan}
           duration={implementationPlan.duration}
           live={live}
+          autoTranslate={autoTranslatePlan}
         />
       </div>
     </div>
@@ -520,6 +606,7 @@ interface MessageBubbleProps {
   isLocked: boolean;
   isUnconfirmed: boolean;
   suppressImplementationPlan?: boolean;
+  autoTranslatePlan?: boolean;
   onRevert: (stepIndex: number, editText?: string, preview?: string) => void;
   onImageClick: (src: string) => void;
 }
@@ -530,6 +617,7 @@ const MessageBubble = memo(
     isLocked,
     isUnconfirmed,
     suppressImplementationPlan = false,
+    autoTranslatePlan = true,
     onRevert,
     onImageClick,
   }: MessageBubbleProps) {
@@ -558,6 +646,7 @@ const MessageBubble = memo(
             <ImplementationPlanBlock
               plan={msg.thinking}
               duration={msg.thinkingDuration}
+              autoTranslate={autoTranslatePlan}
             />
           )}
           {msg.media && msg.media.length > 0 && (
@@ -672,6 +761,7 @@ export function ChatPanel({
   totalStepCount,
   isConversationRunning = false,
   browserNotificationsEnabled = false,
+  autoTranslatePlan = true,
   conversationTitle,
   onSidebarRefresh,
 }: Props) {
@@ -999,6 +1089,7 @@ export function ChatPanel({
               <PinnedImplementationPlanMessage
                 implementationPlan={pinnedImplementationPlan}
                 live={liveImplementationPlanActive}
+                autoTranslatePlan={autoTranslatePlan}
               />
             ) : null;
 
@@ -1026,6 +1117,7 @@ export function ChatPanel({
                 suppressImplementationPlan={
                   pinnedImplementationPlan?.stepIndex === msg.stepIndex
                 }
+                autoTranslatePlan={autoTranslatePlan}
                 onRevert={handleRequestRevert}
                 onImageClick={setLightboxSrc}
               />
@@ -1036,6 +1128,7 @@ export function ChatPanel({
           <PinnedImplementationPlanMessage
             implementationPlan={pinnedImplementationPlan}
             live={liveImplementationPlanActive}
+            autoTranslatePlan={autoTranslatePlan}
           />
         )}
         {showTyping && (

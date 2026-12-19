@@ -23,6 +23,8 @@ import {
   scanDiskConversations,
   withNormalizedConversationWorkspaces,
   getProjectNameMap,
+  getProjects,
+  type ProjectInfo,
 } from "../metadata.js";
 import { handleRPCError } from "../errors.js";
 import { CONVERSATION_SERVICE_PREFIX } from "../rpc.js";
@@ -64,6 +66,12 @@ interface ProductConversation {
     updateTime?: string;
   };
 }
+
+const ALLOWED_PERMISSION_PRESETS = new Set([
+  "AGENT_PERMISSION_PRESET_REQUEST_REVIEW",
+  "AGENT_PERMISSION_PRESET_AUTO",
+  "AGENT_PERMISSION_PRESET_TURBO",
+]);
 
 function orderInstancesForConversation(
   id: string,
@@ -236,7 +244,13 @@ export function registerConversationRoutes(app: Hono): void {
   app.get("/api/conversations", async (c) => {
     try {
       const targetApp = extractTargetAppDataDir(c);
-      const projectNameMap = await getProjectNameMap();
+      const [projectNameMap, rawProjects] = await Promise.all([
+        getProjectNameMap(),
+        getProjects(),
+      ]);
+      const userProjects: Omit<ProjectInfo, "isSidecar">[] = rawProjects.map(
+        ({ id, name, folderUris }) => ({ id, name, folderUris }),
+      );
       const instances = await discovery.getInstances(false, targetApp);
       const merged: Record<string, Record<string, unknown>> = {};
 
@@ -261,8 +275,14 @@ export function registerConversationRoutes(app: Hono): void {
               const normalizedSummary =
                 withNormalizedConversationWorkspaces(summary);
 
-              const projectId = (normalizedSummary.trajectoryMetadata as any)?.projectId;
+              const projectId =
+                typeof (normalizedSummary.trajectoryMetadata as any)?.projectId ===
+                "string"
+                  ? ((normalizedSummary.trajectoryMetadata as any).projectId as string).trim() ||
+                    undefined
+                  : undefined;
               if (projectId) {
+                (normalizedSummary as any).projectId = projectId;
                 const projectName = projectNameMap.get(projectId);
                 if (projectName) {
                   (normalizedSummary as any).projectName = projectName;
@@ -328,6 +348,10 @@ export function registerConversationRoutes(app: Hono): void {
                 const pinned = Boolean(conv.annotations?.pinned);
                 const title = conv.annotations?.title?.trim() || undefined;
                 const promptSummary = conv.state?.summary?.trim() || undefined;
+                const metaProjectId = conv.metadata?.projectId?.trim() || undefined;
+                const resolvedProjectName = metaProjectId
+                  ? projectNameMap.get(metaProjectId)
+                  : undefined;
 
                 const existing = merged[id];
                 if (existing) {
@@ -348,14 +372,33 @@ export function registerConversationRoutes(app: Hono): void {
                   if (title) {
                     existing.summary = title;
                   }
+                  // Desktop ListConversations metadata.projectId is the source of truth
+                  // for project grouping — never retain a stale project if absent.
+                  if (metaProjectId) {
+                    existing.projectId = metaProjectId;
+                    const prevMeta =
+                      typeof existing.trajectoryMetadata === "object" &&
+                      existing.trajectoryMetadata !== null
+                        ? (existing.trajectoryMetadata as Record<string, unknown>)
+                        : {};
+                    existing.trajectoryMetadata = {
+                      ...prevMeta,
+                      projectId: metaProjectId,
+                    };
+                    if (resolvedProjectName) {
+                      existing.projectName = resolvedProjectName;
+                    } else {
+                      delete existing.projectName;
+                    }
+                  } else {
+                    delete existing.projectId;
+                    delete existing.projectName;
+                  }
                 } else {
                   const fallbackTime =
                     conv.state?.updateTime ||
                     conv.metadata?.createTime ||
                     new Date().toISOString();
-                  const projectName = conv.metadata?.projectId
-                    ? projectNameMap.get(conv.metadata.projectId)
-                    : undefined;
                   merged[id] = {
                     summary: title || promptSummary || `${id.slice(0, 8)}…`,
                     ...(promptSummary ? { promptSummary } : {}),
@@ -371,7 +414,10 @@ export function registerConversationRoutes(app: Hono): void {
                     createdTime: conv.metadata?.createTime || fallbackTime,
                     trajectoryId: "",
                     workspaces: [],
-                    ...(projectName ? { projectName } : {}),
+                    ...(metaProjectId ? { projectId: metaProjectId } : {}),
+                    ...(resolvedProjectName
+                      ? { projectName: resolvedProjectName }
+                      : {}),
                   };
                 }
               }
@@ -476,7 +522,10 @@ export function registerConversationRoutes(app: Hono): void {
         warmUpDiskConversations(diskOnlyIds, instances);
       }
 
-      return c.json({ trajectorySummaries: finalMerged });
+      return c.json({
+        trajectorySummaries: finalMerged,
+        projects: userProjects,
+      });
     } catch (err) {
       return handleRPCError(c, err);
     }
@@ -663,6 +712,11 @@ export function registerConversationRoutes(app: Hono): void {
       const metadata = await getMetadata(!!body.fileAccessGranted);
 
       const bodyWorkspaceUris = requestedWorkspaceUris(body);
+      const requestedProjectId =
+        typeof body.projectId === "string" && body.projectId.trim()
+          ? body.projectId.trim()
+          : undefined;
+      const explicitNoProject = body.noProject === true;
       let workspaceUri: string | undefined =
         typeof body.workspaceFolderAbsoluteUri === "string"
           ? body.workspaceFolderAbsoluteUri
@@ -683,7 +737,7 @@ export function registerConversationRoutes(app: Hono): void {
 
       // Resolve which LS instance to use based on workspace URI
       let targetInstance: LSInstance | undefined;
-      if (workspaceUri) {
+      if (workspaceUri && !requestedProjectId) {
         const wsId = normalizeWorkspaceId(uriToWorkspaceId(workspaceUri));
         targetInstance =
           instances.find(
@@ -705,10 +759,61 @@ export function registerConversationRoutes(app: Hono): void {
             503,
           );
         }
+      } else if (requestedProjectId) {
+        if (workspaceUri) {
+          const wsId = normalizeWorkspaceId(uriToWorkspaceId(workspaceUri));
+          targetInstance = instances.find(
+            (i) => i.workspaceId && normalizeWorkspaceId(i.workspaceId) === wsId,
+          );
+        }
+        targetInstance ??=
+          instances.find((i) => !i.workspaceId) ?? instances[0];
       } else {
-        // No workspace specified — pick first available LS and auto-inject
+        // No workspace specified — pick first available LS.
+        // Only auto-inject a single workspace URI when the caller did NOT
+        // explicitly request a standalone (no-project) conversation.
         targetInstance = instances[0];
-        workspaceUri = await discoverSingleWorkspaceUri(instances);
+        if (!explicitNoProject) {
+          workspaceUri = await discoverSingleWorkspaceUri(instances);
+        }
+      }
+
+      // When creating inside a specific desktop project, use ConversationService
+      // CreateConversation so metadata.projectId is persisted just like desktop.
+      if (requestedProjectId && typeof rpc.callService === "function") {
+        try {
+          const created = await rpc.callService<{
+            conversation?: { id?: string };
+          }>(
+            CONVERSATION_SERVICE_PREFIX,
+            "CreateConversation",
+            { projectId: requestedProjectId },
+            targetInstance,
+          );
+          const createdId = created?.conversation?.id?.trim();
+          if (createdId) {
+            const projects = await getProjects({ includeSidecars: true });
+            const matchedProject = projects.find(
+              (p) => p.id === requestedProjectId,
+            );
+            const affUri = workspaceUri ?? matchedProject?.folderUris?.[0];
+            if (affUri) {
+              conversationAffinity.set(createdId, uriToWorkspaceId(affUri));
+            } else if (targetInstance?.workspaceId) {
+              conversationAffinity.set(createdId, targetInstance.workspaceId);
+            }
+            if (targetInstance && !targetInstance.workspaceId) {
+              conversationInstanceAffinity.set(createdId, targetInstance);
+            }
+            conversationSignals.emit("activate", createdId);
+            return c.json(
+              { cascadeId: createdId, projectId: requestedProjectId },
+              201,
+            );
+          }
+        } catch {
+          // Legacy IDE LS instances may not expose CreateConversation; fall back to StartCascade.
+        }
       }
 
       const startWorkspaceUris =
@@ -718,10 +823,16 @@ export function registerConversationRoutes(app: Hono): void {
             ? [workspaceUri]
             : [];
 
+      const {
+        projectId: _ignoredProjectId,
+        noProject: _ignoredNoProject,
+        ...startBody
+      } = body;
+
       const data = await rpc.call(
         "StartCascade",
         {
-          ...body,
+          ...startBody,
           metadata,
           source:
             typeof body.source === "string"
@@ -858,6 +969,7 @@ export function registerConversationRoutes(app: Hono): void {
         unknown
       >;
       const annotations: Record<string, unknown> = {};
+      let permissionPreset: string | undefined;
 
       if (body.title !== undefined) {
         if (typeof body.title !== "string") {
@@ -887,39 +999,85 @@ export function registerConversationRoutes(app: Hono): void {
         annotations.pinned = body.pinned;
       }
 
-      if (Object.keys(annotations).length === 0) {
+      if (body.permissionPreset !== undefined) {
+        if (
+          typeof body.permissionPreset !== "string" ||
+          !ALLOWED_PERMISSION_PRESETS.has(body.permissionPreset)
+        ) {
+          return c.json({ error: "Invalid permissionPreset value" }, 400);
+        }
+        permissionPreset = body.permissionPreset;
+      }
+
+      const hasServiceAnnotations = Object.keys(annotations).length > 0;
+      if (!hasServiceAnnotations && !permissionPreset) {
         return c.json(
-          { error: "Provide at least one of title, archived, or pinned" },
+          {
+            error:
+              "Provide at least one of title, archived, pinned, or permissionPreset",
+          },
           400,
         );
       }
 
-      if (typeof rpc.callService !== "function") {
+      if (hasServiceAnnotations && typeof rpc.callService !== "function") {
         return c.json({ error: "ConversationService unavailable" }, 501);
       }
 
       return await runConversationMutation(id, async () => {
-        const instances = await discovery.getInstances(false, targetApp);
-        if (instances.length === 0) {
-          return c.json({ error: "No running Language Server found." }, 503);
+        let result: unknown = {};
+
+        if (permissionPreset) {
+          const payload = {
+            cascadeIds: [id],
+            annotations: { permissionPreset },
+            mergeAnnotations: true,
+          };
+          result = targetApp
+            ? await rpcForConversation(
+                "UpdateConversationAnnotations",
+                id,
+                payload,
+                undefined,
+                false,
+                targetApp,
+              )
+            : await rpcForConversation(
+                "UpdateConversationAnnotations",
+                id,
+                payload,
+              );
         }
 
-        const ordered = orderInstancesForConversation(id, instances);
-        let lastErr: unknown;
-        for (const inst of ordered) {
-          try {
-            const data = await rpc.callService(
-              CONVERSATION_SERVICE_PREFIX,
-              "UpdateConversation",
-              { conversationId: id, annotations },
-              inst,
-            );
-            return c.json(data, 200);
-          } catch (err) {
-            lastErr = err;
+        if (hasServiceAnnotations) {
+          const instances = await discovery.getInstances(false, targetApp);
+          if (instances.length === 0) {
+            return c.json({ error: "No running Language Server found." }, 503);
+          }
+
+          const ordered = orderInstancesForConversation(id, instances);
+          let lastErr: unknown;
+          let updated = false;
+          for (const inst of ordered) {
+            try {
+              result = await rpc.callService(
+                CONVERSATION_SERVICE_PREFIX,
+                "UpdateConversation",
+                { conversationId: id, annotations },
+                inst,
+              );
+              updated = true;
+              break;
+            } catch (err) {
+              lastErr = err;
+            }
+          }
+          if (!updated) {
+            throw lastErr ?? new Error("Failed to update conversation");
           }
         }
-        throw lastErr ?? new Error("Failed to update conversation");
+
+        return c.json(result, 200);
       });
     } catch (err) {
       return handleRPCError(c, err);

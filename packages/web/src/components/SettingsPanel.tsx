@@ -24,8 +24,13 @@ import {
   localizeQuotaGroupName,
   localizeQuotaWindow,
 } from "../utils/quota";
-import type { ClientSettings, QuotaResponse, TargetApp } from "../types";
-import type { PlannerType } from "./ChatInput";
+import type {
+  ClientSettings,
+  PermissionPreset,
+  QuotaResponse,
+  TargetApp,
+  ThemeMode,
+} from "../types";
 
 interface ModelConfig {
   label: string;
@@ -195,9 +200,9 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
     [onUpdate, flashSaved],
   );
 
-  const handlePlannerChange = useCallback(
+  const handlePermissionPresetChange = useCallback(
     (value: string) => {
-      onUpdate({ defaultPlannerType: value as PlannerType });
+      onUpdate({ defaultPermissionPreset: value as PermissionPreset });
       flashSaved();
     },
     [onUpdate, flashSaved],
@@ -235,11 +240,30 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
     [onUpdate, flashSaved],
   );
 
+  const handleThemeChange = useCallback(
+    (value: string) => {
+      onUpdate({ theme: value as ThemeMode });
+      flashSaved();
+    },
+    [onUpdate, flashSaved],
+  );
+
+  const handleAutoTranslateChange = useCallback(
+    (checked: boolean) => {
+      onUpdate({ autoTranslatePlan: checked });
+      flashSaved();
+    },
+    [onUpdate, flashSaved],
+  );
+
   const handleReset = useCallback(() => {
     onUpdate({
       language: DEFAULT_LOCALE,
+      theme: "dark",
+      autoTranslatePlan: true,
       defaultModel: null,
       defaultPlannerType: "conversational",
+      defaultPermissionPreset: "AGENT_PERMISSION_PRESET_REQUEST_REVIEW",
       browserNotificationsEnabled: false,
       targetApp: "all",
     });
@@ -416,6 +440,26 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
         {/* ── Token Usage ── */}
         <TokenUsageSection targetApp={settings.targetApp} />
 
+        {/* ── Appearance ── */}
+        <div className="settings-section">
+          <h2 className="settings-section-title">{t.appearanceSection}</h2>
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-row-label">{t.themeLabel}</span>
+              <span className="settings-row-desc">{t.themeDesc}</span>
+            </div>
+            <select
+              className="settings-select"
+              value={settings.theme ?? "dark"}
+              onChange={(e) => handleThemeChange(e.target.value)}
+            >
+              <option value="dark">{t.themeDark}</option>
+              <option value="light">{t.themeLight}</option>
+              <option value="system">{t.themeSystem}</option>
+            </select>
+          </div>
+        </div>
+
         {/* ── Language ── */}
         <div className="settings-section">
           <h2 className="settings-section-title">{t.languageSection}</h2>
@@ -432,6 +476,32 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
               <option value="zh-CN">{t.languageZh}</option>
               <option value="en">{t.languageEn}</option>
             </select>
+          </div>
+          <div className="settings-row">
+            <div className="settings-row-info">
+              <span className="settings-row-label">
+                {t.autoTranslatePlanLabel}
+              </span>
+              <span className="settings-row-desc">
+                {t.autoTranslatePlanDesc}
+              </span>
+            </div>
+            <div className="settings-notification-control">
+              <span className="settings-permission-status">
+                {settings.autoTranslatePlan !== false
+                  ? t.planTranslateOn
+                  : t.planTranslateOff}
+              </span>
+              <label className="settings-switch">
+                <input
+                  type="checkbox"
+                  checked={settings.autoTranslatePlan !== false}
+                  onChange={(e) => handleAutoTranslateChange(e.target.checked)}
+                  aria-label={t.autoTranslatePlanLabel}
+                />
+                <span className="settings-switch-track" />
+              </label>
+            </div>
           </div>
         </div>
 
@@ -486,23 +556,37 @@ export function SettingsPanel({ settings, onUpdate, onBack }: Props) {
           </div>
         </div>
 
-        {/* ── Planner ── */}
+        {/* ── Execution Permission Mode ── */}
         <div className="settings-section">
-          <h2 className="settings-section-title">{t.plannerSection}</h2>
+          <h2 className="settings-section-title">
+            {t.permissionPresetSection}
+          </h2>
           <div className="settings-row">
             <div className="settings-row-info">
-              <span className="settings-row-label">{t.defaultModeLabel}</span>
+              <span className="settings-row-label">
+                {t.defaultPermissionPresetLabel}
+              </span>
               <span className="settings-row-desc">
-                {t.defaultModeDesc}
+                {t.defaultPermissionPresetDesc}
               </span>
             </div>
             <select
               className="settings-select"
-              value={settings.defaultPlannerType}
-              onChange={(e) => handlePlannerChange(e.target.value)}
+              value={
+                settings.defaultPermissionPreset ??
+                "AGENT_PERMISSION_PRESET_REQUEST_REVIEW"
+              }
+              onChange={(e) => handlePermissionPresetChange(e.target.value)}
             >
-              <option value="conversational">{t.plannerFastLabel}</option>
-              <option value="planning">{t.plannerPlanLabel}</option>
+              <option value="AGENT_PERMISSION_PRESET_REQUEST_REVIEW">
+                {t.permRequestReviewLabel}
+              </option>
+              <option value="AGENT_PERMISSION_PRESET_AUTO">
+                {t.permAutoLabel}
+              </option>
+              <option value="AGENT_PERMISSION_PRESET_TURBO">
+                {t.permTurboLabel}
+              </option>
             </select>
           </div>
         </div>

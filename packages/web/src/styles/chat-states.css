@@ -232,8 +232,43 @@ details[open] .thinking-chevron {
 
 .implementation-plan-actions {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
-  margin-top: 4px;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.implementation-plan-translating {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  margin-right: auto;
+}
+
+.implementation-plan-translate-btn {
+  padding: 2px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.implementation-plan-translate-btn:hover {
+  border-color: var(--border-default);
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.implementation-plan-translate-btn.active {
+  border-color: rgb(var(--c-accent) / 0.4);
+  background: rgb(var(--c-accent) / 0.1);
+  color: var(--text-accent);
 }
 
 .implementation-plan-copy {

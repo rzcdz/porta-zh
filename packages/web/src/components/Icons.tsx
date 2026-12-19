@@ -288,3 +288,17 @@ export const IconTrash = ({ size = 16, className }: IconProps) =>
 
 export const IconFilter = ({ size = 16, className }: IconProps) =>
   d(size, className, "M3 5h18l-7 8v6l-4-2v-4L3 5z");
+
+export const IconShield = ({ size = 16, className }: IconProps) =>
+  d(
+    size,
+    className,
+    "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+  );
+
+export const IconShieldAlert = ({ size = 16, className }: IconProps) =>
+  m(size, className, [
+    "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+    "M12 8v4",
+    "M12 16h.01",
+  ]);

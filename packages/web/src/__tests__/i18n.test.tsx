@@ -83,7 +83,7 @@ describe("i18n localization", () => {
     );
 
     expect(screen.getByPlaceholderText("Send a message...")).toBeInTheDocument();
-    expect(screen.getByText("Fast")).toBeInTheDocument();
+    expect(screen.getByText("Request Review")).toBeInTheDocument();
     expect(screen.getByTitle("Send (Enter)")).toBeInTheDocument();
 
     act(() => {
@@ -91,7 +91,7 @@ describe("i18n localization", () => {
     });
 
     expect(screen.getByPlaceholderText("输入消息...")).toBeInTheDocument();
-    expect(screen.getByText("快速")).toBeInTheDocument();
+    expect(screen.getByText("请求评审")).toBeInTheDocument();
     expect(screen.getByTitle("发送 (Enter)")).toBeInTheDocument();
 
     act(() => {
@@ -130,8 +130,18 @@ describe("i18n localization", () => {
       expect(screen.getAllByText("5 小时配额")).toHaveLength(2);
       expect(screen.getByText("剩余 74%")).toBeInTheDocument();
       expect(screen.getByText("剩余 68%")).toBeInTheDocument();
+      expect(screen.getByText("外观")).toBeInTheDocument();
+      expect(screen.getByText("主题")).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "深色" })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "浅色" })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "跟随系统" })).toBeInTheDocument();
       expect(screen.getByText("语言")).toBeInTheDocument();
       expect(screen.getByText("默认模型")).toBeInTheDocument();
+      expect(screen.getByText("执行权限")).toBeInTheDocument();
+      expect(screen.getByText("默认执行权限模式")).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "请求评审" })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "自动" })).toBeInTheDocument();
+      expect(screen.getByRole("option", { name: "极速" })).toBeInTheDocument();
     });
 
     act(() => {

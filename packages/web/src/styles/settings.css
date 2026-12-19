@@ -351,7 +351,7 @@
 }
 
 .quota-percent.quota-mid {
-  color: #f59e0b;
+  color: rgb(var(--c-warn));
 }
 
 .quota-percent.quota-low {

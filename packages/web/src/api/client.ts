@@ -83,11 +83,17 @@ export const api = {
       workspaceInfos?: { workspaceUri: string; gitRootUri?: string }[];
     }>("/api/workspaces"),
 
-  startConversation: (workspaceUri?: string, fileAccessGranted = false) =>
-    request<{ cascadeId: string }>("/api/conversations", {
+  startConversation: (
+    workspaceUri?: string,
+    fileAccessGranted = false,
+    options?: { projectId?: string; noProject?: boolean },
+  ) =>
+    request<{ cascadeId: string; projectId?: string }>("/api/conversations", {
       method: "POST",
       body: JSON.stringify({
         ...(workspaceUri ? { workspaceFolderAbsoluteUri: workspaceUri } : {}),
+        ...(options?.projectId ? { projectId: options.projectId } : {}),
+        ...(options?.noProject ? { noProject: true } : {}),
         fileAccessGranted,
       }),
     }),
@@ -187,7 +193,12 @@ export const api = {
 
   updateConversation: (
     cascadeId: string,
-    patch: { title?: string; archived?: boolean; pinned?: boolean },
+    patch: {
+      title?: string;
+      archived?: boolean;
+      pinned?: boolean;
+      permissionPreset?: import("../types").PermissionPreset;
+    },
   ) =>
     request(`/api/conversations/${encodeURIComponent(cascadeId)}`, {
       method: "PATCH",
@@ -253,4 +264,15 @@ export const api = {
 
   tokenUsage: () =>
     request<import("../types").TokenUsageSummary>("/api/tokens/usage"),
+
+  translate: (text: string, targetLang = "zh-CN") =>
+    request<{
+      translated: string;
+      cached?: boolean;
+      skipped?: boolean;
+      provider?: string;
+    }>("/api/translate", {
+      method: "POST",
+      body: JSON.stringify({ text, targetLang }),
+    }),
 };

@@ -184,26 +184,57 @@ function safeDecodeUriComponent(value: string): string {
   }
 }
 
-export async function getProjectNameMap(): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
+export interface ProjectInfo {
+  id: string;
+  name: string;
+  folderUris: string[];
+  isSidecar: boolean;
+}
+
+export async function getProjects(
+  options: { includeSidecars?: boolean } = {},
+): Promise<ProjectInfo[]> {
+  const { includeSidecars = false } = options;
+  const projects: ProjectInfo[] = [];
   const projectsDir = join(homedir(), ".gemini", "config", "projects");
   try {
     const files = await readdir(projectsDir);
     for (const file of files) {
-      if (file.endsWith(".json")) {
-        try {
-          const content = await readFile(join(projectsDir, file), "utf8");
-          const data = JSON.parse(content);
-          if (data.id && data.name) {
-            map.set(data.id, safeDecodeUriComponent(data.name));
-          }
-        } catch {
-          // ignore invalid json
-        }
+      if (!file.endsWith(".json")) continue;
+      try {
+        const content = await readFile(join(projectsDir, file), "utf8");
+        const data = JSON.parse(content) as Record<string, unknown>;
+        const id = typeof data.id === "string" ? data.id.trim() : "";
+        const name =
+          typeof data.name === "string" ? safeDecodeUriComponent(data.name) : "";
+        if (!id || !name) continue;
+        const isSidecar = Boolean(data.sidecar);
+        if (isSidecar && !includeSidecars) continue;
+        const resources = (data.projectResources as Record<string, unknown> | undefined)
+          ?.resources;
+        const folderUris = Array.isArray(resources)
+          ? resources
+              .filter(isRecord)
+              .map((r) => r.folderUri)
+              .filter((uri): uri is string => typeof uri === "string" && uri.length > 0)
+          : [];
+        projects.push({ id, name, folderUris, isSidecar });
+      } catch {
+        // ignore invalid json
       }
     }
   } catch {
     // projects dir missing or unreadable
+  }
+  projects.sort((a, b) => a.name.localeCompare(b.name));
+  return projects;
+}
+
+export async function getProjectNameMap(): Promise<Map<string, string>> {
+  const projects = await getProjects({ includeSidecars: true });
+  const map = new Map<string, string>();
+  for (const project of projects) {
+    map.set(project.id, project.name);
   }
   return map;
 }

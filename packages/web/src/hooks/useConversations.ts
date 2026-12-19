@@ -1,7 +1,12 @@
 import { useMemo, useState, useCallback } from "react";
 import { api } from "../api/client";
 import { usePolling } from "./usePolling";
-import type { ConversationSummary, ConversationsResponse } from "../types";
+import type {
+  ConversationSummary,
+  ConversationsResponse,
+  PermissionPreset,
+  ProjectInfo,
+} from "../types";
 
 export interface ConversationEntry {
   id: string;
@@ -12,6 +17,7 @@ export interface ConversationPatch {
   title?: string;
   archived?: boolean;
   pinned?: boolean;
+  permissionPreset?: PermissionPreset;
 }
 
 export function useConversations(intervalMs = 15_000) {
@@ -69,6 +75,9 @@ export function useConversations(intervalMs = 15_000) {
               ? { archived: patch.archived }
               : {}),
             ...(patch.pinned !== undefined ? { pinned: patch.pinned } : {}),
+            ...(patch.permissionPreset !== undefined
+              ? { permissionPreset: patch.permissionPreset }
+              : {}),
           },
         };
         return { id, summary: mergedSummary };
@@ -82,8 +91,14 @@ export function useConversations(intervalMs = 15_000) {
     return finalArray;
   }, [data, deletedIds, pendingPatches]);
 
+  const projects = useMemo<ProjectInfo[]>(
+    () => data?.projects ?? [],
+    [data?.projects],
+  );
+
   return {
     conversations,
+    projects,
     error,
     loading,
     refresh,

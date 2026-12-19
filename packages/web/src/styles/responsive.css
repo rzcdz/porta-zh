@@ -159,15 +159,15 @@
     max-height: 36px;
     margin: -36px auto 0;
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    background: rgba(30, 33, 40, 0.95);
+    border: 1px solid var(--border-default);
+    background: var(--bg-surface);
     color: var(--text-secondary);
     font-size: 16px;
     line-height: 1;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-md);
     z-index: 10;
     padding: 0;
     animation: fade-in 150ms ease-out;
@@ -385,6 +385,12 @@
 
   .model-selector-dropdown {
     min-width: 180px;
+  }
+
+  .permission-selector-dropdown {
+    left: auto;
+    right: -32px;
+    width: min(300px, calc(100vw - 24px));
   }
 
   .model-option {

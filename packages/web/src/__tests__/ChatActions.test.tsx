@@ -18,6 +18,7 @@ describe("useChatActions", () => {
   const defaultArgs = {
     activeId: "test-id",
     currentWorkspaceUri: "file:///test/ws",
+    currentProjectId: null,
     projectSlug: "test-ws",
     refresh: vi.fn(),
     conversations: [{ id: "test-id", summary: { stepCount: 5 } }],
