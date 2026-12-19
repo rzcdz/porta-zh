@@ -70,12 +70,23 @@ async function discoverFromDaemon(): Promise<LSInstance[]> {
               const raw = await readFile(join(daemonDir, file), "utf-8");
               const data = JSON.parse(raw);
 
-              if (!data.pid || !data.httpsPort || !data.csrfToken) return null;
+              const rpcPort = data.httpsPort || data.httpPort || 0;
+              if (!data.pid || !rpcPort || !data.csrfToken) return null;
               if (!(await platformAdapter.isPidAlive(data.pid))) return null;
+
+              // Antigravity 2.42+ hub daemon files expose an HTTP-only port
+              // (httpsPort: 0, httpPort: <port>). Hint HTTP so RPC skips a
+              // doomed TLS handshake on the first probe.
+              if (!data.httpsPort && data.httpPort) {
+                rememberSuccessfulTransport(
+                  { httpsPort: rpcPort, csrfToken: data.csrfToken },
+                  "http",
+                );
+              }
 
               return {
                 pid: data.pid,
-                httpsPort: data.httpsPort,
+                httpsPort: rpcPort,
                 httpPort: data.httpPort ?? 0,
                 lspPort: data.lspPort ?? 0,
                 csrfToken: data.csrfToken,

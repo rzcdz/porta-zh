@@ -155,4 +155,41 @@ describe("daemon discovery validation", () => {
       await closeServer(server);
     }
   });
+
+  it("discovers HTTP-only hub daemon files with httpsPort set to 0 (Antigravity 2.42+)", async () => {
+    const { server, port } = await listen(
+      200,
+      JSON.stringify({ homeDirUri: "file:///home/user" }),
+      "application/json",
+    );
+    try {
+      const daemonDir = join(state.tempHome, ".gemini", "antigravity", "daemon");
+      await mkdir(daemonDir, { recursive: true });
+      await writeFile(
+        join(daemonDir, `hub_${port}.json`),
+        JSON.stringify({
+          pid: 999999,
+          httpsPort: 0,
+          httpPort: port,
+          lsVersion: "2.42.0",
+          csrfToken: "http-only-token",
+          subclientType: "hub",
+        }),
+      );
+      const { discoverInstances } = await import("../discovery.js");
+
+      await expect(discoverInstances()).resolves.toMatchObject([
+        {
+          pid: 999999,
+          httpsPort: port,
+          httpPort: port,
+          csrfToken: "http-only-token",
+          appDataDir: "antigravity",
+          source: "daemon",
+        },
+      ]);
+    } finally {
+      await closeServer(server);
+    }
+  });
 });
