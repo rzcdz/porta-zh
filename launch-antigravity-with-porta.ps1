@@ -46,10 +46,11 @@ if (Test-Path $envFile) {
     }
 }
 
+$probeHost = if ($portaHost -in @('0.0.0.0', '::', '[::]')) { '127.0.0.1' } else { $portaHost }
 $isListening = $false
 $client = New-Object System.Net.Sockets.TcpClient
 try {
-    $task = $client.ConnectAsync($portaHost, $portaPort)
+    $task = $client.ConnectAsync($probeHost, $portaPort)
     if ($task.Wait(300) -and $client.Connected) {
         $isListening = $true
     }

@@ -16,7 +16,14 @@ function toHttpOrigin(host: string, port: string) {
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, repoRoot, "");
-  const proxyHost = env.PORTA_HOST || process.env.PORTA_HOST || "127.0.0.1";
+  const listenHost = env.PORTA_HOST || process.env.PORTA_HOST || "127.0.0.1";
+  const normalizedListenHost = listenHost.trim().toLowerCase();
+  const proxyHost =
+    normalizedListenHost === "0.0.0.0" ||
+    normalizedListenHost === "::" ||
+    normalizedListenHost === "[::]"
+      ? "127.0.0.1"
+      : listenHost;
   const proxyPort = env.PORTA_PORT || process.env.PORTA_PORT || "3170";
 
   const rawBasePath = env.PORTA_BASE_PATH || process.env.PORTA_BASE_PATH || "/";
@@ -77,7 +84,7 @@ export default defineConfig(({ mode }) => {
     ],
     envDir: repoRoot,
     server: {
-      host: env.PORTA_HOST || process.env.PORTA_HOST || "127.0.0.1",
+      host: listenHost,
       port: Number(env.PORTA_WEB_PORT || process.env.PORTA_WEB_PORT || 3070),
       // A tunnel and its watchdog target one fixed origin port. Do not silently
       // move Vite to the next port if that origin is already occupied.
@@ -96,7 +103,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     preview: {
-      host: env.PORTA_HOST || process.env.PORTA_HOST || "127.0.0.1",
+      host: listenHost,
       port: Number(env.PORTA_WEB_PORT || process.env.PORTA_WEB_PORT || 5173),
       strictPort: true,
       ...(allowedHosts !== undefined ? { allowedHosts } : {}),
