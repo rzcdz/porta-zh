@@ -21,6 +21,7 @@ import type {
 } from "../types";
 import { subagentDataFromStep } from "../utils/subagents";
 import { useI18n, type MessageCatalog } from "../i18n";
+import { copyToClipboard } from "../utils/clipboard";
 
 /** Extract file basename from a URI or path */
 function basename(uriOrPath: string): string {
@@ -38,7 +39,8 @@ function StepCopyBtn({ text }: { text: string }) {
       title={t.copy}
       onClick={(e) => {
         e.stopPropagation();
-        navigator.clipboard.writeText(text).then(() => {
+        void copyToClipboard(text).then((ok) => {
+          if (!ok) return;
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
         });

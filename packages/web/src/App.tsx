@@ -23,6 +23,10 @@ import { useClientSettings } from "./hooks/useClientSettings";
 import { api } from "./api/client";
 import { useI18n } from "./i18n";
 import { isUnconfirmedOptimisticMessage } from "./utils/optimisticMessages";
+import {
+  getCustomTitleIds,
+  resolveConversationTitle,
+} from "./utils/conversationTitle";
 import type { AskQuestionEntry, HealthResponse, MediaAttachment } from "./types";
 import type { PlannerType } from "./components/ChatInput";
 
@@ -67,7 +71,10 @@ function RootRedirect() {
 // ── Main Chat View ──
 
 function ChatView() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
+  const [customTitleIds, setCustomTitleIds] = useState<Set<string>>(() =>
+    getCustomTitleIds(),
+  );
   const { projectSlug, chatId } = useParams<{
     projectSlug: string;
     chatId: string;
@@ -78,7 +85,14 @@ function ChatView() {
   const activeId = chatId ?? null;
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 480);
   const isMobile = () => window.innerWidth <= 480;
-  const { conversations, loading, refresh, optimisticRemove } = useConversations(15_000);
+  const {
+    conversations,
+    loading,
+    refresh,
+    optimisticRemove,
+    optimisticPatch,
+    clearOptimisticPatch,
+  } = useConversations(15_000);
   const { data: health, refresh: refreshHealth } = usePolling<HealthResponse>(
     api.health,
     30_000,
@@ -115,6 +129,9 @@ function ChatView() {
 
     handleRevert: rawHandleRevert,
     handleDelete,
+    handleRename: rawHandleRename,
+    handleTogglePin,
+    handleToggleArchive,
     chatUrl,
     triggerSoftRefresh,
   } = useChatActions({
@@ -124,12 +141,26 @@ function ChatView() {
     refresh,
     conversations,
     optimisticRemove,
+    optimisticPatch,
+    clearOptimisticPatch,
   });
+
+  const handleRename = useCallback(
+    async (id: string, title: string) => {
+      setCustomTitleIds((prev) => {
+        const next = new Set(prev);
+        next.add(id);
+        return next;
+      });
+      await rawHandleRename(id, title);
+    },
+    [rawHandleRename],
+  );
 
   // Wire handleRevert to also update draft text
   const handleRevert = useCallback(
-    async (stepIndex: number, draftContent?: string) => {
-      await rawHandleRevert(stepIndex, draftContent);
+    async (stepIndex: number, draftContent?: string, revertFiles = false) => {
+      await rawHandleRevert(stepIndex, draftContent, revertFiles);
       if (draftContent) {
         handleDraftChange(draftContent);
       }
@@ -241,7 +272,13 @@ function ChatView() {
 
   // Header info
   const headerTitle = activeId
-    ? (activeConv?.summary.summary ?? t.session)
+    ? activeConv
+      ? resolveConversationTitle(
+          activeConv.summary,
+          locale,
+          customTitleIds.has(activeConv.id),
+        )
+      : t.session
     : t.newChat;
 
   // ── Mobile Swipe Gestures ──
@@ -292,6 +329,9 @@ function ChatView() {
         }}
         onNew={handleNew}
         onDelete={handleDelete}
+        onRename={handleRename}
+        onTogglePin={handleTogglePin}
+        onToggleArchive={handleToggleArchive}
         onSettings={() => {
           navigate(`/${projectSlug ?? "unknown"}/settings`);
           if (isMobile()) setSidebarOpen(false);

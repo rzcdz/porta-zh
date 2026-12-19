@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { api } from "../api/client";
 import { draftStore } from "./useDraftText";
 import { slugFromUri } from "./useWorkspaces";
+import { markCustomTitleId } from "../utils/conversationTitle";
+import type { ConversationPatch } from "./useConversations";
 import type { ChatMessage, MediaAttachment } from "../types";
 import type { PlannerType } from "../components/ChatInput";
 
@@ -19,6 +21,8 @@ interface UseChatActionsArgs {
     };
   }[];
   optimisticRemove?: (id: string) => void;
+  optimisticPatch?: (id: string, patch: ConversationPatch) => void;
+  clearOptimisticPatch?: (id: string) => void;
 }
 
 interface UseChatActionsResult {
@@ -37,8 +41,15 @@ interface UseChatActionsResult {
   ) => Promise<void>;
   handleStop: () => Promise<void>;
 
-  handleRevert: (stepIndex: number, draftContent?: string) => Promise<void>;
+  handleRevert: (
+    stepIndex: number,
+    draftContent?: string,
+    revertFiles?: boolean,
+  ) => Promise<void>;
   handleDelete: (id: string) => Promise<void>;
+  handleRename: (id: string, title: string) => Promise<void>;
+  handleTogglePin: (id: string, pinned: boolean) => Promise<void>;
+  handleToggleArchive: (id: string, archived: boolean) => Promise<void>;
   chatUrl: (convId: string) => string;
   /** Trigger a non-destructive step re-fetch (e.g. after permission approval). */
   triggerSoftRefresh: () => void;
@@ -55,6 +66,8 @@ export function useChatActions({
   refresh,
   conversations,
   optimisticRemove,
+  optimisticPatch,
+  clearOptimisticPatch,
 }: UseChatActionsArgs): UseChatActionsResult {
   const navigate = useNavigate();
 
@@ -182,11 +195,11 @@ export function useChatActions({
   }, [activeId, refresh]);
 
   const handleRevert = useCallback(
-    async (stepIndex: number, draftContent?: string) => {
+    async (stepIndex: number, draftContent?: string, revertFiles = false) => {
       if (!activeId) return;
       try {
         const targetStep = Math.max(0, stepIndex - 1);
-        await api.revert(activeId, targetStep);
+        await api.revert(activeId, targetStep, undefined, !revertFiles);
         refresh();
         setHardRefreshKey((k) => k + 1);
         // Draft text restoration is handled by the caller
@@ -216,6 +229,44 @@ export function useChatActions({
     [activeId, refresh, navigate, projectSlug, optimisticRemove],
   );
 
+  const applyConversationPatch = useCallback(
+    async (id: string, patch: ConversationPatch) => {
+      optimisticPatch?.(id, patch);
+      try {
+        await api.updateConversation(id, patch);
+        refresh();
+      } catch (err) {
+        clearOptimisticPatch?.(id);
+        console.error("Failed to update conversation:", err);
+      }
+    },
+    [optimisticPatch, clearOptimisticPatch, refresh],
+  );
+
+  const handleRename = useCallback(
+    async (id: string, title: string) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      markCustomTitleId(id);
+      await applyConversationPatch(id, { title: trimmed });
+    },
+    [applyConversationPatch],
+  );
+
+  const handleTogglePin = useCallback(
+    async (id: string, pinned: boolean) => {
+      await applyConversationPatch(id, { pinned });
+    },
+    [applyConversationPatch],
+  );
+
+  const handleToggleArchive = useCallback(
+    async (id: string, archived: boolean) => {
+      await applyConversationPatch(id, { archived });
+    },
+    [applyConversationPatch],
+  );
+
   const triggerSoftRefresh = useCallback(() => {
     setStepsRefreshKey((k) => k + 1);
   }, []);
@@ -231,6 +282,9 @@ export function useChatActions({
     handleStop,
     handleRevert,
     handleDelete,
+    handleRename,
+    handleTogglePin,
+    handleToggleArchive,
     chatUrl,
     triggerSoftRefresh,
   };

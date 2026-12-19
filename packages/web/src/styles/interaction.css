@@ -44,6 +44,13 @@
     color: var(--text-primary);
   }
 
+  .sidebar-filter-btn:hover,
+  .sidebar-filter-option:hover,
+  .sidebar-item-restore-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
   .workspace-group-header:hover {
     color: var(--text-primary);
   }

@@ -18,6 +18,7 @@ import {
   mergeOptimisticMessages,
 } from "../utils/optimisticMessages";
 import { renderMarkdown } from "../utils/markdown";
+import { copyToClipboard } from "../utils/clipboard";
 import { useI18n } from "../i18n";
 import { MarkdownContent } from "./MarkdownContent";
 import {
@@ -48,7 +49,11 @@ import type { AskQuestionEntry, ChatMessage, TargetApp } from "../types";
 interface Props {
   cascadeId: string;
   targetApp?: TargetApp;
-  onRevert: (stepIndex: number, editText?: string) => void;
+  onRevert: (
+    stepIndex: number,
+    editText?: string,
+    revertFiles?: boolean,
+  ) => void;
   onFilePermission: (
     trajectoryId: string,
     stepIndex: number,
@@ -134,7 +139,8 @@ function ImplementationPlanBlock({
             className="msg-action-btn implementation-plan-copy"
             title={t.copyImplementationPlan}
             onClick={() => {
-              navigator.clipboard.writeText(plan).then(() => {
+              void copyToClipboard(plan).then((ok) => {
+                if (!ok) return;
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
               });
@@ -406,19 +412,105 @@ function MediaThumbs({
 function CopyButton({ text }: { text: string }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
   return (
     <button
+      type="button"
       className="msg-action-btn"
-      title={t.copy}
+      title={copied ? t.copied : t.copy}
+      aria-label={copied ? t.copied : t.copy}
       onClick={() => {
-        navigator.clipboard.writeText(text).then(() => {
+        void copyToClipboard(text).then((ok) => {
+          if (!ok) return;
           setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
+          if (timerRef.current) clearTimeout(timerRef.current);
+          timerRef.current = setTimeout(() => setCopied(false), 1500);
         });
       }}
     >
       {copied ? <IconCheck size={13} /> : <IconCopy size={13} />}
     </button>
+  );
+}
+
+/** Confirmation dialog before reverting a message */
+function RevertConfirmModal({
+  preview,
+  willRestoreDraft,
+  onCancel,
+  onConfirm,
+}: {
+  preview?: string;
+  willRestoreDraft: boolean;
+  onCancel: () => void;
+  onConfirm: (revertFiles: boolean) => void;
+}) {
+  const { t } = useI18n();
+  const [revertFiles, setRevertFiles] = useState(false);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onCancel();
+      }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [onCancel]);
+
+  return (
+    <div className="modal-overlay" onClick={onCancel}>
+      <div
+        className="modal-card revert-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="revert-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-icon-circle" aria-hidden="true">
+          <IconUndo size={22} />
+        </div>
+        <h2 id="revert-modal-title" className="modal-title">
+          {t.revertConfirmTitle}
+        </h2>
+        <p className="modal-body">{t.revertConfirmBody}</p>
+        {willRestoreDraft && (
+          <p className="modal-hint">{t.revertConfirmRestoreHint}</p>
+        )}
+        {preview && <div className="modal-preview">{preview}</div>}
+        <label className="modal-checkbox-row">
+          <input
+            type="checkbox"
+            checked={revertFiles}
+            onChange={(e) => setRevertFiles(e.target.checked)}
+          />
+          <span>{t.revertFileChangesLabel}</span>
+        </label>
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="modal-btn modal-btn-secondary"
+            onClick={onCancel}
+          >
+            {t.cancel}
+          </button>
+          <button
+            type="button"
+            className="modal-btn modal-btn-danger"
+            onClick={() => onConfirm(revertFiles)}
+          >
+            {t.revertConfirmAction}
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -428,7 +520,7 @@ interface MessageBubbleProps {
   isLocked: boolean;
   isUnconfirmed: boolean;
   suppressImplementationPlan?: boolean;
-  onRevert: (stepIndex: number, editText?: string) => void;
+  onRevert: (stepIndex: number, editText?: string, preview?: string) => void;
   onImageClick: (src: string) => void;
 }
 
@@ -476,16 +568,19 @@ const MessageBubble = memo(
             <div className="msg-actions">
               {msg.stepIndex >= 0 && (
                 <button
+                  type="button"
                   className={`msg-action-btn ${isLocked ? "locked" : ""}`}
                   onClick={() => {
                     if (!isLocked) {
                       onRevert(
                         msg.stepIndex,
                         msg.role === "user" ? msg.content : undefined,
+                        msg.content,
                       );
                     }
                   }}
                   title={t.revert}
+                  aria-label={t.revert}
                   disabled={isLocked}
                 >
                   <IconUndo size={13} />
@@ -613,6 +708,25 @@ export function ChatPanel({
     pinnedImplementationPlanStepIndex,
     setPinnedImplementationPlanStepIndex,
   ] = useState<number | null>(null);
+  const [pendingRevert, setPendingRevert] = useState<{
+    stepIndex: number;
+    editText?: string;
+    preview?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    setPendingRevert(null);
+  }, [cascadeId]);
+
+  const handleRequestRevert = useCallback(
+    (stepIndex: number, editText?: string, preview?: string) => {
+      const trimmed = (preview ?? editText ?? "").replace(/\s+/g, " ").trim();
+      const snippet =
+        trimmed.length > 90 ? `${trimmed.slice(0, 89)}…` : trimmed || undefined;
+      setPendingRevert({ stepIndex, editText, preview: snippet });
+    },
+    [],
+  );
 
   // Soft re-fetch when refreshKey changes (e.g. after send)
   const prevKeyRef = useRef(refreshKey);
@@ -912,7 +1026,7 @@ export function ChatPanel({
                 suppressImplementationPlan={
                   pinnedImplementationPlan?.stepIndex === msg.stepIndex
                 }
-                onRevert={onRevert}
+                onRevert={handleRequestRevert}
                 onImageClick={setLightboxSrc}
               />
             </Fragment>
@@ -948,6 +1062,20 @@ export function ChatPanel({
       {lightboxSrc &&
         createPortal(
           <Lightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />,
+          document.body,
+        )}
+      {pendingRevert &&
+        createPortal(
+          <RevertConfirmModal
+            preview={pendingRevert.preview}
+            willRestoreDraft={pendingRevert.editText !== undefined}
+            onCancel={() => setPendingRevert(null)}
+            onConfirm={(revertFiles) => {
+              const target = pendingRevert;
+              setPendingRevert(null);
+              onRevert(target.stepIndex, target.editText, revertFiles);
+            }}
+          />,
           document.body,
         )}
     </div>

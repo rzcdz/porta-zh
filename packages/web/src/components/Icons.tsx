@@ -255,3 +255,36 @@ export const IconUsers = ({ size = 16, className }: IconProps) =>
     "M22 21v-2a4 4 0 0 0-3-3.87",
     "M16 3.13a4 4 0 0 1 0 7.75",
   ]);
+
+export const IconPin = ({ size = 16, className }: IconProps) =>
+  m(size, className, [
+    "M12 17v5",
+    "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z",
+  ]);
+
+export const IconArchive = ({ size = 16, className }: IconProps) =>
+  m(size, className, [
+    "M3 4h18v4H3z",
+    "M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8",
+    "M10 12h4",
+  ]);
+
+export const IconArchiveRestore = ({ size = 16, className }: IconProps) =>
+  m(size, className, [
+    "M3 4h18v4H3z",
+    "M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8",
+    "m9 14 3-3 3 3",
+    "M12 11v6",
+  ]);
+
+export const IconTrash = ({ size = 16, className }: IconProps) =>
+  m(size, className, [
+    "M3 6h18",
+    "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
+    "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6",
+    "M10 11v6",
+    "M14 11v6",
+  ]);
+
+export const IconFilter = ({ size = 16, className }: IconProps) =>
+  d(size, className, "M3 5h18l-7 8v6l-4-2v-4L3 5z");

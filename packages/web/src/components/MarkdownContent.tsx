@@ -1,5 +1,6 @@
 import { memo, useState, useMemo } from "react";
 import { IconCopy, IconCheck } from "./Icons";
+import { copyToClipboard } from "../utils/clipboard";
 
 /**
  * Split an HTML string into alternating segments of "non-pre" and "pre" blocks.
@@ -62,7 +63,8 @@ function CodeCopyBtn({ text }: { text: string }) {
       title="Copy code"
       onClick={(e) => {
         e.stopPropagation();
-        navigator.clipboard.writeText(text).then(() => {
+        void copyToClipboard(text).then((ok) => {
+          if (!ok) return;
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
         });

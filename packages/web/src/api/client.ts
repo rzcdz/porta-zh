@@ -167,14 +167,32 @@ export const api = {
       }),
     }),
 
-  revert: (cascadeId: string, stepIndex: number, model?: string) =>
+  revert: (
+    cascadeId: string,
+    stepIndex: number,
+    model?: string,
+    conversationOnly?: boolean,
+  ) =>
     request(`/api/conversations/${cascadeId}/revert`, {
       method: "POST",
-      body: JSON.stringify({ stepIndex, model }),
+      body: JSON.stringify({
+        stepIndex,
+        model,
+        ...(typeof conversationOnly === "boolean" ? { conversationOnly } : {}),
+      }),
     }),
 
   deleteConversation: (cascadeId: string) =>
     request(`/api/conversations/${cascadeId}`, { method: "DELETE" }),
+
+  updateConversation: (
+    cascadeId: string,
+    patch: { title?: string; archived?: boolean; pinned?: boolean },
+  ) =>
+    request(`/api/conversations/${encodeURIComponent(cascadeId)}`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    }),
 
   models: () =>
     request<{

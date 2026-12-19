@@ -200,4 +200,101 @@ describe("ChatPanel", () => {
     expect(planIndex).toBeGreaterThanOrEqual(0);
     expect(answerIndex).toBeGreaterThan(planIndex);
   });
+
+  it("asks for confirmation before reverting a user message", async () => {
+    const onRevert = vi.fn();
+    mockSteps([
+      {
+        type: "CORTEX_STEP_TYPE_USER_INPUT",
+        userInput: { items: [{ text: "Revert me please" }] },
+      },
+    ]);
+
+    render(
+      <ChatPanel
+        cascadeId="cascade-1"
+        onRevert={onRevert}
+        onFilePermission={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Revert" }));
+    expect(onRevert).not.toHaveBeenCalled();
+
+    const dialog = screen.getByRole("dialog", { name: "Revert to this point?" });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Revert me please");
+    const checkbox = screen.getByRole("checkbox", { name: "Revert file changes" });
+    expect(checkbox).not.toBeChecked();
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onRevert).not.toHaveBeenCalled();
+
+    // Default unchecked -> revertFiles = false
+    await userEvent.click(screen.getByRole("button", { name: "Revert" }));
+    const confirmButtons = screen.getAllByRole("button", { name: "Revert" });
+    await userEvent.click(confirmButtons[confirmButtons.length - 1]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onRevert).toHaveBeenCalledWith(0, "Revert me please", false);
+
+    // Checked -> revertFiles = true
+    await userEvent.click(screen.getByRole("button", { name: "Revert" }));
+    const checkboxAgain = screen.getByRole("checkbox", { name: "Revert file changes" });
+    expect(checkboxAgain).not.toBeChecked();
+    await userEvent.click(checkboxAgain);
+    expect(checkboxAgain).toBeChecked();
+    const confirmButtons2 = screen.getAllByRole("button", { name: "Revert" });
+    await userEvent.click(confirmButtons2[confirmButtons2.length - 1]);
+    expect(onRevert).toHaveBeenNthCalledWith(2, 0, "Revert me please", true);
+  });
+
+  it("copies a user message immediately without confirmation when navigator.clipboard is missing", async () => {
+    const originalClipboard = navigator.clipboard;
+    const originalExecCommand = document.execCommand;
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    });
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", {
+      configurable: true,
+      writable: true,
+      value: execCommand,
+    });
+
+    try {
+      mockSteps([
+        {
+          type: "CORTEX_STEP_TYPE_USER_INPUT",
+          userInput: { items: [{ text: "Copy me on HTTP" }] },
+        },
+      ]);
+
+      render(
+        <ChatPanel
+          cascadeId="cascade-1"
+          onRevert={vi.fn()}
+          onFilePermission={vi.fn()}
+        />,
+      );
+
+      await userEvent.click(screen.getByRole("button", { name: "Copy" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(execCommand).toHaveBeenCalledWith("copy");
+      expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        writable: true,
+        value: originalClipboard,
+      });
+      Object.defineProperty(document, "execCommand", {
+        configurable: true,
+        writable: true,
+        value: originalExecCommand,
+      });
+    }
+  });
 });

@@ -17,6 +17,7 @@ import {
 } from "./transport-hints.js";
 
 const SERVICE_PREFIX = "exa.language_server_pb.LanguageServerService";
+export const CONVERSATION_SERVICE_PREFIX = "product.v1.ConversationService";
 
 /** Errors indicating we tried TLS on a plaintext port. */
 export function isTlsProtocolError(err: unknown): boolean {
@@ -55,6 +56,19 @@ export class RPCClient {
     body: Record<string, unknown> = {},
     instance?: LSInstance,
   ): Promise<T> {
+    return this.callService<T>(SERVICE_PREFIX, method, body, instance);
+  }
+
+  /**
+   * Call a Connect RPC method on an explicit protobuf service prefix
+   * (e.g. `product.v1.ConversationService`).
+   */
+  async callService<T = unknown>(
+    servicePrefix: string,
+    method: string,
+    body: Record<string, unknown> = {},
+    instance?: LSInstance,
+  ): Promise<T> {
     const ls = instance ?? (await this.discovery.getInstance());
     if (!ls) {
       throw new RPCError("No Language Server instance found", "unavailable");
@@ -63,8 +77,8 @@ export class RPCClient {
     try {
       const { value } = await this.withTransportFallback(ls, (protocol) =>
         protocol === "https"
-          ? this.httpsPost(ls, method, body)
-          : this.httpPost(ls, method, body),
+          ? this.httpsPost(ls, servicePrefix, method, body)
+          : this.httpPost(ls, servicePrefix, method, body),
       );
 
       if (value.statusCode < 200 || value.statusCode >= 300) {
@@ -223,8 +237,26 @@ export class RPCClient {
     throw new TransportFailure(lastError, attempted);
   }
 
+  private buildHeaders(
+    ls: LSInstance,
+    servicePrefix: string,
+    payloadLength: number,
+  ): Record<string, string | number> {
+    const headers: Record<string, string | number> = {
+      "Content-Type": "application/json",
+      "x-codeium-csrf-token": ls.csrfToken,
+      "Content-Length": payloadLength,
+    };
+    if (servicePrefix !== SERVICE_PREFIX) {
+      headers["Connect-Protocol-Version"] = "1";
+      headers["x-antigravity-csrf-token"] = ls.csrfToken;
+    }
+    return headers;
+  }
+
   private httpsPost(
     ls: LSInstance,
+    servicePrefix: string,
     method: string,
     body: Record<string, unknown>,
   ): Promise<{ statusCode: number; body: string }> {
@@ -234,13 +266,9 @@ export class RPCClient {
       const opts: RequestOptions = {
         hostname: "127.0.0.1",
         port: ls.httpsPort,
-        path: `/${SERVICE_PREFIX}/${method}`,
+        path: `/${servicePrefix}/${method}`,
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-codeium-csrf-token": ls.csrfToken,
-          "Content-Length": Buffer.byteLength(payload),
-        },
+        headers: this.buildHeaders(ls, servicePrefix, Buffer.byteLength(payload)),
         rejectUnauthorized: false,
       };
 
@@ -263,6 +291,7 @@ export class RPCClient {
 
   private httpPost(
     ls: LSInstance,
+    servicePrefix: string,
     method: string,
     body: Record<string, unknown>,
   ): Promise<{ statusCode: number; body: string }> {
@@ -272,13 +301,9 @@ export class RPCClient {
       const opts = {
         hostname: "127.0.0.1",
         port: ls.httpsPort,
-        path: `/${SERVICE_PREFIX}/${method}`,
+        path: `/${servicePrefix}/${method}`,
         method: "POST" as const,
-        headers: {
-          "Content-Type": "application/json",
-          "x-codeium-csrf-token": ls.csrfToken,
-          "Content-Length": Buffer.byteLength(payload),
-        },
+        headers: this.buildHeaders(ls, servicePrefix, Buffer.byteLength(payload)),
       };
 
       const req = httpRequest(opts, (res) => {

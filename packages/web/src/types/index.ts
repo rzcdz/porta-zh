@@ -1,3 +1,10 @@
+export interface ConversationAnnotations {
+  title?: string;
+  archived?: boolean;
+  pinned?: boolean;
+  starred?: boolean;
+}
+
 export interface ConversationSummary {
   summary: string;
   stepCount: number;
@@ -9,6 +16,10 @@ export interface ConversationSummary {
   lastUserInputTime?: string;
   lastUserInputStepIndex?: number;
   projectName?: string;
+  annotations?: ConversationAnnotations;
+  promptSummary?: string;
+  archived?: boolean;
+  pinned?: boolean;
 }
 
 export interface MediaAttachment {

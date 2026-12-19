@@ -25,6 +25,7 @@ import {
   getProjectNameMap,
 } from "../metadata.js";
 import { handleRPCError } from "../errors.js";
+import { CONVERSATION_SERVICE_PREFIX } from "../rpc.js";
 import { runConversationMutation } from "../conversation-mutations.js";
 import {
   oversizedStepOffset,
@@ -43,6 +44,48 @@ interface ConversationCandidate {
   id: string;
   modifiedAt: number;
   summary: Record<string, unknown>;
+}
+
+interface ProductConversation {
+  id?: string;
+  metadata?: {
+    createTime?: string;
+    projectId?: string;
+  };
+  annotations?: {
+    title?: string;
+    archived?: boolean;
+    pinned?: boolean;
+    starred?: boolean;
+  };
+  state?: {
+    summary?: string;
+    runState?: string;
+    updateTime?: string;
+  };
+}
+
+function orderInstancesForConversation(
+  id: string,
+  instances: LSInstance[],
+): LSInstance[] {
+  const pinnedInst = conversationInstanceAffinity.get(id);
+  const wsId = conversationAffinity.get(id);
+  const normalizedWs = wsId ? normalizeWorkspaceId(wsId) : undefined;
+  const preferred: LSInstance[] = [];
+  const rest: LSInstance[] = [];
+  for (const inst of instances) {
+    const isMatch =
+      (pinnedInst &&
+        inst.pid === pinnedInst.pid &&
+        inst.httpsPort === pinnedInst.httpsPort) ||
+      (normalizedWs &&
+        inst.workspaceId &&
+        normalizeWorkspaceId(inst.workspaceId) === normalizedWs);
+    if (isMatch) preferred.push(inst);
+    else rest.push(inst);
+  }
+  return [...preferred, ...rest];
 }
 
 function parseConversationTime(value: unknown): number {
@@ -263,6 +306,95 @@ export function registerConversationRoutes(app: Hono): void {
           }
         }),
       );
+
+      // Enrich with Antigravity 2.x ConversationService annotations (title, archived, pinned)
+      // and original prompt summaries, plus any archived conversations omitted from trajectories.
+      if (typeof rpc.callService === "function") {
+        await Promise.allSettled(
+          instances.map(async (inst) => {
+            try {
+              const data = await rpc.callService<{
+                conversations?: ProductConversation[];
+              }>(
+                CONVERSATION_SERVICE_PREFIX,
+                "ListConversations",
+                { pageSize: 100, includeArchived: true },
+                inst,
+              );
+              for (const conv of data.conversations ?? []) {
+                const id = conv.id?.trim();
+                if (!id) continue;
+                const archived = Boolean(conv.annotations?.archived);
+                const pinned = Boolean(conv.annotations?.pinned);
+                const title = conv.annotations?.title?.trim() || undefined;
+                const promptSummary = conv.state?.summary?.trim() || undefined;
+
+                const existing = merged[id];
+                if (existing) {
+                  const prevAnnotations =
+                    typeof existing.annotations === "object" &&
+                    existing.annotations !== null
+                      ? (existing.annotations as Record<string, unknown>)
+                      : {};
+                  existing.annotations = {
+                    ...prevAnnotations,
+                    ...(conv.annotations ?? {}),
+                  };
+                  existing.archived = archived;
+                  existing.pinned = pinned;
+                  if (promptSummary) {
+                    existing.promptSummary = promptSummary;
+                  }
+                  if (title) {
+                    existing.summary = title;
+                  }
+                } else {
+                  const fallbackTime =
+                    conv.state?.updateTime ||
+                    conv.metadata?.createTime ||
+                    new Date().toISOString();
+                  const projectName = conv.metadata?.projectId
+                    ? projectNameMap.get(conv.metadata.projectId)
+                    : undefined;
+                  merged[id] = {
+                    summary: title || promptSummary || `${id.slice(0, 8)}…`,
+                    ...(promptSummary ? { promptSummary } : {}),
+                    annotations: conv.annotations ?? {},
+                    archived,
+                    pinned,
+                    stepCount: 0,
+                    status:
+                      conv.state?.runState === "RUN_STATE_RUNNING"
+                        ? "CASCADE_RUN_STATUS_RUNNING"
+                        : "CASCADE_RUN_STATUS_IDLE",
+                    lastModifiedTime: fallbackTime,
+                    createdTime: conv.metadata?.createTime || fallbackTime,
+                    trajectoryId: "",
+                    workspaces: [],
+                    ...(projectName ? { projectName } : {}),
+                  };
+                }
+              }
+            } catch {
+              // Legacy IDE LS instances may not expose product.v1.ConversationService.
+            }
+          }),
+        );
+      }
+
+      // Normalize top-level archived/pinned booleans from annotations
+      for (const summary of Object.values(merged)) {
+        const ann =
+          typeof summary.annotations === "object" && summary.annotations !== null
+            ? (summary.annotations as Record<string, unknown>)
+            : undefined;
+        if (typeof summary.archived !== "boolean") {
+          summary.archived = Boolean(ann?.archived);
+        }
+        if (typeof summary.pinned !== "boolean") {
+          summary.pinned = Boolean(ann?.pinned);
+        }
+      }
 
       // Update affinity cache from merged results
       for (const [id, summary] of Object.entries(merged)) {
@@ -715,6 +847,85 @@ export function registerConversationRoutes(app: Hono): void {
     }
   });
 
+  // ── Update annotations (rename / pin / archive) ──
+
+  app.patch("/api/conversations/:id", async (c) => {
+    const id = c.req.param("id");
+    const targetApp = extractTargetAppDataDir(c);
+    try {
+      const body = ((await c.req.json().catch(() => ({}))) ?? {}) as Record<
+        string,
+        unknown
+      >;
+      const annotations: Record<string, unknown> = {};
+
+      if (body.title !== undefined) {
+        if (typeof body.title !== "string") {
+          return c.json({ error: "title must be a string" }, 400);
+        }
+        const trimmed = body.title.trim();
+        if (!trimmed || trimmed.length > 200) {
+          return c.json(
+            { error: "title must be between 1 and 200 characters" },
+            400,
+          );
+        }
+        annotations.title = trimmed;
+      }
+
+      if (body.archived !== undefined) {
+        if (typeof body.archived !== "boolean") {
+          return c.json({ error: "archived must be a boolean" }, 400);
+        }
+        annotations.archived = body.archived;
+      }
+
+      if (body.pinned !== undefined) {
+        if (typeof body.pinned !== "boolean") {
+          return c.json({ error: "pinned must be a boolean" }, 400);
+        }
+        annotations.pinned = body.pinned;
+      }
+
+      if (Object.keys(annotations).length === 0) {
+        return c.json(
+          { error: "Provide at least one of title, archived, or pinned" },
+          400,
+        );
+      }
+
+      if (typeof rpc.callService !== "function") {
+        return c.json({ error: "ConversationService unavailable" }, 501);
+      }
+
+      return await runConversationMutation(id, async () => {
+        const instances = await discovery.getInstances(false, targetApp);
+        if (instances.length === 0) {
+          return c.json({ error: "No running Language Server found." }, 503);
+        }
+
+        const ordered = orderInstancesForConversation(id, instances);
+        let lastErr: unknown;
+        for (const inst of ordered) {
+          try {
+            const data = await rpc.callService(
+              CONVERSATION_SERVICE_PREFIX,
+              "UpdateConversation",
+              { conversationId: id, annotations },
+              inst,
+            );
+            return c.json(data, 200);
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        throw lastErr ?? new Error("Failed to update conversation");
+      });
+    } catch (err) {
+      return handleRPCError(c, err);
+    }
+  });
+
   // ── Delete ──
 
   app.delete("/api/conversations/:id", async (c) => {
@@ -723,24 +934,47 @@ export function registerConversationRoutes(app: Hono): void {
     try {
       return await runConversationMutation(id, async () => {
         const metadata = await getMetadata(true);
-        const data = targetApp
-          ? await rpcForConversation(
-              "DeleteCascadeTrajectory",
-              id,
-              {
+        try {
+          const data = targetApp
+            ? await rpcForConversation(
+                "DeleteCascadeTrajectory",
+                id,
+                {
+                  metadata,
+                  cascadeId: id,
+                },
+                undefined,
+                false,
+                targetApp,
+              )
+            : await rpcForConversation("DeleteCascadeTrajectory", id, {
                 metadata,
                 cascadeId: id,
-              },
-              undefined,
-              false,
-              targetApp,
-            )
-          : await rpcForConversation("DeleteCascadeTrajectory", id, {
-              metadata,
-              cascadeId: id,
-            });
-        messageTracker.clearConversation(id);
-        return c.json(data);
+              });
+          messageTracker.clearConversation(id);
+          return c.json(data);
+        } catch (primaryErr) {
+          if (typeof rpc.callService !== "function") {
+            throw primaryErr;
+          }
+          const instances = await discovery.getInstances(false, targetApp);
+          const ordered = orderInstancesForConversation(id, instances);
+          for (const inst of ordered) {
+            try {
+              const data = await rpc.callService(
+                CONVERSATION_SERVICE_PREFIX,
+                "DeleteConversation",
+                { conversationId: id },
+                inst,
+              );
+              messageTracker.clearConversation(id);
+              return c.json(data);
+            } catch {
+              // Try next instance
+            }
+          }
+          throw primaryErr;
+        }
       });
     } catch (err) {
       return handleRPCError(c, err);
@@ -931,6 +1165,9 @@ export function registerConversationRoutes(app: Hono): void {
           cascadeId: id,
           stepIndex: body.stepIndex,
           metadata,
+          ...(typeof body.conversationOnly === "boolean"
+            ? { conversationOnly: body.conversationOnly }
+            : {}),
         };
 
         const data = targetApp

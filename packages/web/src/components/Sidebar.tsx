@@ -1,17 +1,34 @@
 import { useMemo, useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import type { ConversationEntry } from "../hooks/useConversations";
 import { api } from "../api/client";
 import { useI18n, type MessageCatalog } from "../i18n";
 import { workspaceNameFromMetadata } from "../utils/workspaceNames";
+import {
+  getCustomTitleIds,
+  isConversationArchived,
+  isConversationPinned,
+  markCustomTitleId,
+  resolveConversationTitle,
+} from "../utils/conversationTitle";
 import {
   IconPlus,
   IconSearch,
   IconMenu,
   IconMore,
   IconX,
+  IconCheck,
   IconSpinner,
   IconGear,
+  IconPin,
+  IconPencil,
+  IconArchive,
+  IconArchiveRestore,
+  IconTrash,
+  IconFilter,
 } from "./Icons";
+
+type FilterMode = "active" | "all" | "archived";
 
 interface Props {
   conversations: ConversationEntry[];
@@ -19,6 +36,9 @@ interface Props {
   onSelect: (id: string) => void;
   onNew: () => void;
   onDelete: (id: string) => void;
+  onRename?: (id: string, title: string) => void;
+  onTogglePin?: (id: string, pinned: boolean) => void;
+  onToggleArchive?: (id: string, archived: boolean) => void;
   onSettings: () => void;
   loading: boolean;
   connected: boolean;
@@ -56,15 +76,25 @@ function extractWorkspaceName(conv: ConversationEntry): string {
   return name === "Others" ? NO_WORKSPACE_KEY : name;
 }
 
-function isArchived(conv: ConversationEntry): boolean {
+function isUnloaded(conv: ConversationEntry): boolean {
   return conv.summary.status === "CASCADE_RUN_STATUS_UNLOADED";
 }
 
-/** Three-dot context menu */
+/** Three-dot context menu for a conversation row */
 function ContextMenu({
+  archived,
+  pinned,
+  onTogglePin,
+  onRename,
+  onToggleArchive,
   onDelete,
   onClose,
 }: {
+  archived: boolean;
+  pinned: boolean;
+  onTogglePin: () => void;
+  onRename: () => void;
+  onToggleArchive: () => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
@@ -72,18 +102,66 @@ function ContextMenu({
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
+    const handler = (e: MouseEvent | TouchEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
         onClose();
       }
     };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
+    document.addEventListener("touchstart", handler, { passive: true });
+    return () => {
+      document.removeEventListener("mousedown", handler);
+      document.removeEventListener("touchstart", handler);
+    };
   }, [onClose]);
 
   return (
-    <div ref={ref} className="context-menu">
+    <div ref={ref} className="context-menu" role="menu">
+      {!archived && (
+        <button
+          type="button"
+          role="menuitem"
+          className="context-menu-item"
+          onClick={(e) => {
+            e.stopPropagation();
+            onTogglePin();
+            onClose();
+          }}
+        >
+          <IconPin size={13} />
+          <span>{pinned ? t.unpin : t.pin}</span>
+        </button>
+      )}
       <button
+        type="button"
+        role="menuitem"
+        className="context-menu-item"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRename();
+          onClose();
+        }}
+      >
+        <IconPencil size={13} />
+        <span>{t.rename}</span>
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="context-menu-item"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleArchive();
+          onClose();
+        }}
+      >
+        {archived ? <IconArchiveRestore size={13} /> : <IconArchive size={13} />}
+        <span>{archived ? t.restore : t.archive}</span>
+      </button>
+      <div className="context-menu-divider" role="separator" />
+      <button
+        type="button"
+        role="menuitem"
         className="context-menu-item danger"
         onClick={(e) => {
           e.stopPropagation();
@@ -91,8 +169,67 @@ function ContextMenu({
           onClose();
         }}
       >
-        {t.delete}
+        <IconTrash size={13} />
+        <span>{t.delete}</span>
       </button>
+    </div>
+  );
+}
+
+/** Confirmation modal shown only before permanently deleting a conversation */
+function DeleteConfirmModal({
+  title,
+  onCancel,
+  onConfirm,
+}: {
+  title: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const { t } = useI18n();
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, [onCancel]);
+
+  return (
+    <div className="modal-overlay" onClick={onCancel}>
+      <div
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-conv-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-icon-circle" aria-hidden="true">
+          <IconTrash size={20} />
+        </div>
+        <h2 id="delete-conv-modal-title" className="modal-title">
+          {t.deleteConfirmTitle}
+        </h2>
+        <p className="modal-body">{t.deleteConfirmBody}</p>
+        {title && <div className="modal-preview">{title}</div>}
+        <div className="modal-actions">
+          <button
+            type="button"
+            className="modal-btn modal-btn-secondary"
+            onClick={onCancel}
+          >
+            {t.cancel}
+          </button>
+          <button
+            type="button"
+            className="modal-btn modal-btn-danger"
+            onClick={onConfirm}
+          >
+            {t.deleteConfirmAction}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -112,16 +249,30 @@ export function Sidebar({
   onSelect,
   onNew,
   onDelete,
+  onRename,
+  onTogglePin,
+  onToggleArchive,
   onSettings,
   loading,
   connected,
   isOpen,
   onToggle,
 }: Props) {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [menuOpen, setMenuOpen] = useState<string | null>(null);
+  const [filterMode, setFilterMode] = useState<FilterMode>("active");
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [customTitleIds, setCustomTitleIds] = useState<Set<string>>(() =>
+    getCustomTitleIds(),
+  );
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<
@@ -136,13 +287,65 @@ export function Sidebar({
   const [searching, setSearching] = useState(false);
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const filterRef = useRef<HTMLDivElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   const closeMenu = useCallback(() => setMenuOpen(null), []);
+
+  useEffect(() => {
+    if (!filterOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setFilterOpen(false);
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFilterOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("touchstart", handleOutside, { passive: true });
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("touchstart", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [filterOpen]);
+
+  useEffect(() => {
+    if (renamingId) {
+      setTimeout(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      }, 0);
+    }
+  }, [renamingId]);
+
+  const archivedCount = useMemo(
+    () => conversations.filter((c) => isConversationArchived(c.summary)).length,
+    [conversations],
+  );
+
+  const visibleConversations = useMemo(() => {
+    if (filterMode === "active") {
+      return conversations.filter((c) => !isConversationArchived(c.summary));
+    }
+    if (filterMode === "archived") {
+      return conversations.filter((c) => isConversationArchived(c.summary));
+    }
+    return conversations;
+  }, [conversations, filterMode]);
+
+  const convById = useMemo(() => {
+    const map = new Map<string, ConversationEntry>();
+    for (const c of conversations) map.set(c.id, c);
+    return map;
+  }, [conversations]);
 
   const groups = useMemo<WorkspaceGroup[]>(() => {
     const map = new Map<string, ConversationEntry[]>();
 
-    for (const conv of conversations) {
+    for (const conv of visibleConversations) {
       const name = extractWorkspaceName(conv);
       const list = map.get(name) ?? [];
       list.push(conv);
@@ -151,11 +354,21 @@ export function Sidebar({
 
     return Array.from(map.entries())
       .map(([name, convs]) => {
-        // Sort within group: running first, then by lastModifiedTime desc
+        // Sort within group: pinned first (non-archived), non-archived before archived,
+        // running first, then by lastModifiedTime desc.
         convs.sort((a, b) => {
+          const aArch = isConversationArchived(a.summary);
+          const bArch = isConversationArchived(b.summary);
+          if (aArch !== bArch) return aArch ? 1 : -1;
+
+          const aPin = !aArch && isConversationPinned(a.summary);
+          const bPin = !bArch && isConversationPinned(b.summary);
+          if (aPin !== bPin) return aPin ? -1 : 1;
+
           const aRunning = a.summary.status === "CASCADE_RUN_STATUS_RUNNING";
           const bRunning = b.summary.status === "CASCADE_RUN_STATUS_RUNNING";
           if (aRunning !== bRunning) return aRunning ? -1 : 1;
+
           return (
             new Date(b.summary.lastModifiedTime).getTime() -
             new Date(a.summary.lastModifiedTime).getTime()
@@ -170,12 +383,11 @@ export function Sidebar({
         };
       })
       .sort((a, b) => {
-        // Keep "No Workspace" group at the bottom
         if (a.name === NO_WORKSPACE_KEY && b.name !== NO_WORKSPACE_KEY) return 1;
         if (a.name !== NO_WORKSPACE_KEY && b.name === NO_WORKSPACE_KEY) return -1;
 
-        const aHasActive = a.conversations.some((c) => !isArchived(c));
-        const bHasActive = b.conversations.some((c) => !isArchived(c));
+        const aHasActive = a.conversations.some((c) => !isUnloaded(c));
+        const bHasActive = b.conversations.some((c) => !isUnloaded(c));
         if (aHasActive !== bHasActive) return aHasActive ? -1 : 1;
         if (a.hasRunning !== b.hasRunning) return a.hasRunning ? -1 : 1;
         const aTime = Math.max(
@@ -191,7 +403,7 @@ export function Sidebar({
 
         return bTime - aTime;
       });
-  }, [conversations]);
+  }, [visibleConversations]);
 
   const toggleGroup = (name: string) => {
     setCollapsed((prev) => ({ ...prev, [name]: !prev[name] }));
@@ -200,6 +412,32 @@ export function Sidebar({
   const toggleExpanded = (name: string) => {
     setExpanded((prev) => ({ ...prev, [name]: !prev[name] }));
   };
+
+  const startRename = useCallback((id: string, currentTitle: string) => {
+    setRenamingId(id);
+    setRenameValue(currentTitle);
+  }, []);
+
+  const cancelRename = useCallback(() => {
+    setRenamingId(null);
+    setRenameValue("");
+  }, []);
+
+  const commitRename = useCallback(() => {
+    if (!renamingId) return;
+    const trimmed = renameValue.trim();
+    const targetId = renamingId;
+    setRenamingId(null);
+    setRenameValue("");
+    if (!trimmed) return;
+    markCustomTitleId(targetId);
+    setCustomTitleIds((prev) => {
+      const next = new Set(prev);
+      next.add(targetId);
+      return next;
+    });
+    onRename?.(targetId, trimmed);
+  }, [renamingId, renameValue, onRename]);
 
   const actions: SidebarAction[] = [
     { icon: <IconPlus size={14} />, label: t.newChat, onClick: onNew },
@@ -246,7 +484,6 @@ export function Sidebar({
   }, []);
 
   // Track when each conversation was last "seen" by the user.
-  // Stored as { convId: lastModifiedTime-at-moment-of-opening }.
   const [seenAt, setSeenAt] = useState<Record<string, string>>(() => {
     try {
       return JSON.parse(localStorage.getItem("porta:seenAt") ?? "{}");
@@ -279,50 +516,140 @@ export function Sidebar({
 
   const renderItem = (conv: ConversationEntry) => {
     const isRunning = conv.summary.status === "CASCADE_RUN_STATUS_RUNNING";
+    const archived = isConversationArchived(conv.summary);
+    const pinned = !archived && isConversationPinned(conv.summary);
+    const unloaded = isUnloaded(conv);
+    const displayTitle = resolveConversationTitle(
+      conv.summary,
+      locale,
+      customTitleIds.has(conv.id),
+    );
     const lastSeen = seenAt[conv.id];
-    // Show update dot only if the thread was *previously opened* and
-    // has been modified since we last saw it.
-    // No seenAt record = never opened → no "update" concept → no dot.
     const hasUpdates =
       !isRunning &&
+      !archived &&
       conv.id !== activeId &&
       !!lastSeen &&
       new Date(conv.summary.lastModifiedTime).getTime() >
         new Date(lastSeen).getTime();
 
+    if (renamingId === conv.id) {
+      return (
+        <div
+          key={conv.id}
+          className={`sidebar-item ${conv.id === activeId ? "active" : ""}`}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <form
+            className="sidebar-rename-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              commitRename();
+            }}
+          >
+            <input
+              ref={renameInputRef}
+              type="text"
+              className="sidebar-rename-input"
+              value={renameValue}
+              placeholder={t.renamePlaceholder}
+              onChange={(e) => setRenameValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.stopPropagation();
+                  cancelRename();
+                }
+              }}
+            />
+            <button
+              type="submit"
+              className="sidebar-rename-btn confirm"
+              aria-label={t.submit}
+              title={t.submit}
+            >
+              <IconCheck size={13} />
+            </button>
+            <button
+              type="button"
+              className="sidebar-rename-btn"
+              onClick={cancelRename}
+              aria-label={t.cancel}
+              title={t.cancel}
+            >
+              <IconX size={13} />
+            </button>
+          </form>
+        </div>
+      );
+    }
+
     return (
       <div
         key={conv.id}
-        className={`sidebar-item ${conv.id === activeId ? "active" : ""} ${isArchived(conv) ? "dimmed" : ""}`}
+        className={`sidebar-item ${conv.id === activeId ? "active" : ""} ${archived || unloaded ? "dimmed" : ""}`}
         onClick={() => {
           markSeen(conv.id);
           onSelect(conv.id);
         }}
       >
         <div className="sidebar-item-content">
-          <div className="sidebar-item-title">{conv.summary.summary}</div>
+          <div className="sidebar-item-title">
+            {pinned && <IconPin size={11} className="sidebar-item-pin" />}
+            <span>{displayTitle}</span>
+          </div>
           <div className="sidebar-item-meta">
             {relativeTime(conv.summary.lastModifiedTime, t)}
             {" · "}
             {t.stepsCount(conv.summary.stepCount)}
+            {archived && (
+              <>
+                {" · "}
+                <span className="sidebar-item-archived-badge">
+                  {t.archivedBadge}
+                </span>
+              </>
+            )}
           </div>
         </div>
         <div className="sidebar-item-right">
           {isRunning && <IconSpinner size={13} className="item-indicator" />}
           {hasUpdates && <span className="item-dot" />}
+          {archived && (
+            <button
+              type="button"
+              className="sidebar-item-restore-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleArchive?.(conv.id, false);
+              }}
+              title={t.restore}
+              aria-label={t.restore}
+            >
+              <IconArchiveRestore size={13} />
+            </button>
+          )}
           <button
-            className="sidebar-item-menu-btn"
+            type="button"
+            className={`sidebar-item-menu-btn${menuOpen === conv.id ? " open" : ""}`}
             onClick={(e) => {
               e.stopPropagation();
               setMenuOpen(menuOpen === conv.id ? null : conv.id);
             }}
             title={t.moreOptions}
+            aria-label={t.moreOptions}
           >
             <IconMore size={13} />
           </button>
           {menuOpen === conv.id && (
             <ContextMenu
-              onDelete={() => onDelete(conv.id)}
+              archived={archived}
+              pinned={pinned}
+              onTogglePin={() => onTogglePin?.(conv.id, !pinned)}
+              onRename={() => startRename(conv.id, displayTitle)}
+              onToggleArchive={() => onToggleArchive?.(conv.id, !archived)}
+              onDelete={() =>
+                setPendingDelete({ id: conv.id, title: displayTitle })
+              }
               onClose={closeMenu}
             />
           )}
@@ -362,6 +689,13 @@ export function Sidebar({
     );
   }
 
+  const filterBadgeLabel =
+    filterMode === "all"
+      ? t.filterAll
+      : filterMode === "archived"
+        ? t.filterArchivedOnly
+        : null;
+
   // ── Open state ──
   return (
     <aside className="sidebar">
@@ -396,6 +730,73 @@ export function Sidebar({
         ))}
       </div>
 
+      {/* List header with top-right filter */}
+      <div className="sidebar-list-header" ref={filterRef}>
+        <div className="sidebar-list-heading">
+          <span>{t.conversationsHeader}</span>
+          {filterBadgeLabel && (
+            <span className="sidebar-filter-badge">{filterBadgeLabel}</span>
+          )}
+        </div>
+        <button
+          type="button"
+          className={`sidebar-filter-btn${filterMode !== "active" ? " active" : ""}`}
+          onClick={() => setFilterOpen((v) => !v)}
+          aria-haspopup="menu"
+          aria-expanded={filterOpen}
+          aria-label={t.filterConversations}
+          title={t.filterConversations}
+        >
+          <IconFilter size={14} />
+          {filterMode !== "active" && (
+            <span className="filter-active-dot" aria-hidden="true" />
+          )}
+        </button>
+        {filterOpen && (
+          <div className="sidebar-filter-menu" role="menu">
+            {(
+              [
+                { mode: "active" as FilterMode, label: t.filterActive },
+                {
+                  mode: "all" as FilterMode,
+                  label: t.filterAll,
+                  count: archivedCount,
+                },
+                {
+                  mode: "archived" as FilterMode,
+                  label: t.filterArchivedOnly,
+                  count: archivedCount,
+                },
+              ]
+            ).map((opt) => (
+              <button
+                key={opt.mode}
+                type="button"
+                role="menuitemradio"
+                aria-checked={filterMode === opt.mode}
+                className={`sidebar-filter-option${filterMode === opt.mode ? " active" : ""}`}
+                onClick={() => {
+                  setFilterMode(opt.mode);
+                  setFilterOpen(false);
+                }}
+              >
+                <span className="sidebar-filter-option-left">
+                  {filterMode === opt.mode ? (
+                    <IconCheck size={12} />
+                  ) : (
+                    <span className="sidebar-filter-spacer" />
+                  )}
+                  <span>{opt.label}</span>
+                </span>
+                {opt.count !== undefined && opt.count > 0 && (
+                  <span className="sidebar-filter-count">{opt.count}</span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Conversation list */}
       <div className="sidebar-list">
         {loading && conversations.length === 0 ? (
@@ -403,6 +804,12 @@ export function Sidebar({
             style={{ display: "flex", justifyContent: "center", padding: 20 }}
           >
             <div className="loading-spinner" />
+          </div>
+        ) : visibleConversations.length === 0 ? (
+          <div className="sidebar-empty">
+            {filterMode === "archived"
+              ? t.noArchivedConversations
+              : t.noActiveConversations}
           </div>
         ) : (
           groups.map((group) => {
@@ -451,6 +858,21 @@ export function Sidebar({
         )}
       </div>
 
+      {/* Delete confirmation modal (ONLY for Delete) */}
+      {pendingDelete &&
+        createPortal(
+          <DeleteConfirmModal
+            title={pendingDelete.title}
+            onCancel={() => setPendingDelete(null)}
+            onConfirm={() => {
+              const target = pendingDelete;
+              setPendingDelete(null);
+              onDelete(target.id);
+            }}
+          />,
+          document.body,
+        )}
+
       {/* Search Modal */}
       {searchOpen && (
         <div className="search-modal-overlay" onClick={closeSearch}>
@@ -490,28 +912,38 @@ export function Sidebar({
                   {t.searchNoResults(searchQuery)}
                 </div>
               ) : (
-                searchResults.map((result) => (
-                  <button
-                    key={result.id}
-                    className="search-result-item"
-                    onClick={() => {
-                      onSelect(result.id);
-                      closeSearch();
-                    }}
-                  >
-                    <div className="search-result-title">{result.title}</div>
-                    <div className="search-result-snippets">
-                      {result.snippets.map((s, i) => (
-                        <div key={i} className="search-result-snippet">
-                          {s}
-                        </div>
-                      ))}
-                    </div>
-                    <div className="search-result-meta">
-                      {t.searchMatchCount(result.matchCount)}
-                    </div>
-                  </button>
-                ))
+                searchResults.map((result) => {
+                  const matched = convById.get(result.id);
+                  const title = matched
+                    ? resolveConversationTitle(
+                        matched.summary,
+                        locale,
+                        customTitleIds.has(result.id),
+                      )
+                    : result.title;
+                  return (
+                    <button
+                      key={result.id}
+                      className="search-result-item"
+                      onClick={() => {
+                        onSelect(result.id);
+                        closeSearch();
+                      }}
+                    >
+                      <div className="search-result-title">{title}</div>
+                      <div className="search-result-snippets">
+                        {result.snippets.map((s, i) => (
+                          <div key={i} className="search-result-snippet">
+                            {s}
+                          </div>
+                        ))}
+                      </div>
+                      <div className="search-result-meta">
+                        {t.searchMatchCount(result.matchCount)}
+                      </div>
+                    </button>
+                  );
+                })
               )}
             </div>
           </div>
