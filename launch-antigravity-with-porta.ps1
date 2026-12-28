@@ -71,8 +71,12 @@ if (-not $isListening) {
 $agyDir = Join-Path $env:LOCALAPPDATA 'Programs\antigravity'
 $agyExe = Join-Path $agyDir 'Antigravity.exe'
 
-if ($args.Count -gt 0) {
-    Start-Process -FilePath $agyExe -ArgumentList $args -WorkingDirectory $agyDir
-} else {
-    Start-Process -FilePath $agyExe -WorkingDirectory $agyDir
+$launchArgs = @($args)
+if (-not ($launchArgs -match '^--remote-debugging-port(=|$)')) {
+    $launchArgs += '--remote-debugging-port=0'
 }
+if (-not ($launchArgs -match '^--remote-debugging-address(=|$)')) {
+    $launchArgs += '--remote-debugging-address=127.0.0.1'
+}
+
+Start-Process -FilePath $agyExe -ArgumentList $launchArgs -WorkingDirectory $agyDir

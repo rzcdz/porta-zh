@@ -13,7 +13,7 @@ export function usePolling<T>(
   data: T | null;
   error: string | null;
   loading: boolean;
-  refresh: () => void;
+  refresh: () => Promise<void>;
 } {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);

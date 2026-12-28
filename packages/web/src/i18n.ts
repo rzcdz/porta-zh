@@ -72,6 +72,77 @@ const enMessages = {
     deleteConfirmBody:
       "This will permanently delete the conversation and all its messages. This action cannot be undone.",
     deleteConfirmAction: "Delete",
+    deleteProject: "Delete project",
+    deleteProjectInGroup: (name: string) => `Delete project ${name}`,
+    deleteProjectConfirmTitle: "Delete project?",
+    deleteProjectConfirmBody:
+      "This will remove the project just like on desktop. Local files and folders on disk will not be deleted.",
+    deleteProjectConversationsHint: (active: number, archived: number) => {
+      const parts: string[] = [];
+      if (active > 0) {
+        parts.push(
+          `${active} active conversation${active !== 1 ? "s" : ""}`,
+        );
+      }
+      if (archived > 0) {
+        parts.push(
+          `${archived} archived conversation${archived !== 1 ? "s" : ""}`,
+        );
+      }
+      return parts.length > 0
+        ? `This project contains ${parts.join(" and ")}.`
+        : "";
+    },
+    deleting: "Deleting...",
+    deleteProjectFailed: "Failed to delete project",
+    createProject: "New project",
+    createProjectTitle: "New project",
+    createProjectNameLabel: "Project name",
+    createProjectNamePlaceholder: "e.g. My App (auto-filled from folder if empty)",
+    createProjectFolderLabel: "Folder path (optional)",
+    createProjectFolderPlaceholder: "e.g. D:\\Projects\\my-app",
+    createProjectBrowse: "Browse",
+    createProjectHideBrowse: "Hide",
+    createProjectUseCurrentFolder: "Use this folder",
+    createProjectParentDir: "Up one level",
+    createProjectRoots: "Quick locations",
+    createProjectEmptyDir: "No subfolders",
+    createProjectAction: "Create",
+    creatingProject: "Creating...",
+    createProjectFailed: "Failed to create project",
+    createProjectRequired: "Enter a project name or select a folder",
+    batchSelectMode: "Batch select",
+    batchSelectAll: "Select all",
+    batchClearSelection: "Clear",
+    batchSelectPrompt: "Select projects or conversations",
+    batchSelectedSummary: (projects: number, conversations: number) => {
+      const parts: string[] = [];
+      if (projects > 0) {
+        parts.push(`${projects} project${projects !== 1 ? "s" : ""}`);
+      }
+      if (conversations > 0) {
+        parts.push(
+          `${conversations} conversation${conversations !== 1 ? "s" : ""}`,
+        );
+      }
+      return `${parts.join(", ")} selected`;
+    },
+    batchDeleteAction: (count: number) => `Delete selected (${count})`,
+    batchDeleteConfirmTitle: "Delete selected items?",
+    batchDeleteConfirmBody: (projects: number, conversations: number): string => {
+      if (projects > 0 && conversations > 0) {
+        return "Selected conversations will be permanently deleted, and selected projects will be removed just like on desktop. Local files on disk will not be deleted.";
+      }
+      if (projects > 0) {
+        return "Selected projects will be removed just like on desktop. Local files and folders on disk will not be deleted.";
+      }
+      return "Selected conversations and all their messages will be permanently deleted. This action cannot be undone.";
+    },
+    batchDeleteMoreItems: (count: number) => `+${count} more`,
+    batchDeletePartialError: (count: number) =>
+      `${count} item${count !== 1 ? "s" : ""} failed to delete.`,
+    selectProject: (name: string) => `Select project ${name}`,
+    selectConversation: (title: string) => `Select conversation ${title}`,
 
     // ChatInput & ModelSelector
     plannerFastLabel: "Fast",
@@ -321,6 +392,61 @@ const zhCnMessages: MessageCatalog = {
     deleteConfirmTitle: "删除此会话？",
     deleteConfirmBody: "删除后将永久移除该会话及其全部消息记录，且无法恢复。",
     deleteConfirmAction: "确认删除",
+    deleteProject: "删除项目",
+    deleteProjectInGroup: (name: string) => `删除项目 ${name}`,
+    deleteProjectConfirmTitle: "删除此项目？",
+    deleteProjectConfirmBody:
+      "删除效果将与电脑端保持一致。本地磁盘上的文件夹和代码文件不会被删除。",
+    deleteProjectConversationsHint: (active: number, archived: number) => {
+      const parts: string[] = [];
+      if (active > 0) parts.push(`${active} 个活跃对话`);
+      if (archived > 0) parts.push(`${archived} 个已归档对话`);
+      return parts.length > 0 ? `此项目包含${parts.join("和")}。` : "";
+    },
+    deleting: "删除中...",
+    deleteProjectFailed: "删除项目失败",
+    createProject: "新建项目",
+    createProjectTitle: "新建项目",
+    createProjectNameLabel: "项目名称",
+    createProjectNamePlaceholder: "输入项目名称（选目录后可留空自动填充）",
+    createProjectFolderLabel: "关联文件夹（可选）",
+    createProjectFolderPlaceholder: "例如 D:\\Projects\\my-app",
+    createProjectBrowse: "浏览目录",
+    createProjectHideBrowse: "收起目录",
+    createProjectUseCurrentFolder: "使用当前目录",
+    createProjectParentDir: "返回上级",
+    createProjectRoots: "常用位置",
+    createProjectEmptyDir: "该目录下暂无子文件夹",
+    createProjectAction: "创建项目",
+    creatingProject: "创建中...",
+    createProjectFailed: "创建项目失败",
+    createProjectRequired: "请输入项目名称或选择文件夹",
+    batchSelectMode: "批量选择",
+    batchSelectAll: "全选",
+    batchClearSelection: "取消全选",
+    batchSelectPrompt: "选择要删除的项目或会话",
+    batchSelectedSummary: (projects: number, conversations: number) => {
+      const parts: string[] = [];
+      if (projects > 0) parts.push(`${projects} 个项目`);
+      if (conversations > 0) parts.push(`${conversations} 个会话`);
+      return `已选 ${parts.join("、")}`;
+    },
+    batchDeleteAction: (count: number) => `删除所选 (${count})`,
+    batchDeleteConfirmTitle: "确认批量删除？",
+    batchDeleteConfirmBody: (projects: number, conversations: number): string => {
+      if (projects > 0 && conversations > 0) {
+        return "所选会话将被永久删除且无法恢复，所选项目的删除效果将与电脑端一致（本地磁盘文件不会被删除）。";
+      }
+      if (projects > 0) {
+        return "所选项目的删除效果将与电脑端一致，本地磁盘上的文件夹和代码文件不会被删除。";
+      }
+      return "所选会话及其全部消息将被永久删除，且无法恢复。";
+    },
+    batchDeleteMoreItems: (count: number) => `以及另外 ${count} 项`,
+    batchDeletePartialError: (count: number) =>
+      `有 ${count} 项删除失败，失败项仍保持选中。`,
+    selectProject: (name: string) => `选择项目 ${name}`,
+    selectConversation: (title: string) => `选择会话 ${title}`,
 
     // ChatInput & ModelSelector
     plannerFastLabel: "快速",

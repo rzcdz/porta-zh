@@ -96,9 +96,12 @@ export function useConversations(intervalMs = 15_000) {
     [data?.projects],
   );
 
+  const defaultPermissionPreset = data?.defaultPermissionPreset;
+
   return {
     conversations,
     projects,
+    defaultPermissionPreset,
     error,
     loading,
     refresh,

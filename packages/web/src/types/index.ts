@@ -52,11 +52,23 @@ export interface ProjectInfo {
   id: string;
   name: string;
   folderUris: string[];
+  permissionPreset?: PermissionPreset;
 }
 
 export interface ConversationsResponse {
   trajectorySummaries: Record<string, ConversationSummary>;
   projects?: ProjectInfo[];
+  defaultPermissionPreset?: PermissionPreset;
+}
+
+export interface BatchDeleteResult {
+  deletedConversationIds: string[];
+  deletedProjectIds: string[];
+  failed: Array<{
+    kind: "project" | "conversation";
+    id: string;
+    error: string;
+  }>;
 }
 
 export interface ConversationDetail {
@@ -155,7 +167,16 @@ export interface TrajectoryStep {
   clientMessageId?: string;
   status?: string;
   metadata?: StepMetadata;
-  userInput?: { items: StepItem[]; media?: unknown[] };
+  userInput?: {
+    items: StepItem[];
+    media?: unknown[];
+    userConfig?: {
+      plannerConfig?: {
+        planModel?: string;
+        requestedModel?: { model?: string };
+      };
+    };
+  };
   plannerResponse?: PlannerResponseData;
   invokeSubagent?: InvokeSubagentData;
   runCommand?: RunCommandData;
@@ -201,6 +222,10 @@ export interface StepMetadata {
   sourceTrajectoryStepInfo?: {
     trajectoryId?: string;
     stepIndex?: number;
+  };
+  generatorModel?: string;
+  modelUsage?: {
+    model?: string;
   };
 }
 

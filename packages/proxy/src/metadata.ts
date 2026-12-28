@@ -189,6 +189,36 @@ export interface ProjectInfo {
   name: string;
   folderUris: string[];
   isSidecar: boolean;
+  permissionPreset?: string;
+}
+
+const VALID_PERMISSION_PRESETS = new Set([
+  "AGENT_PERMISSION_PRESET_REQUEST_REVIEW",
+  "AGENT_PERMISSION_PRESET_AUTO",
+  "AGENT_PERMISSION_PRESET_TURBO",
+]);
+
+function normalizePermissionPreset(value: unknown): string | undefined {
+  if (typeof value === "string" && VALID_PERMISSION_PRESETS.has(value)) {
+    return value;
+  }
+  return undefined;
+}
+
+export async function getDesktopDefaultPermissionPreset(): Promise<
+  string | undefined
+> {
+  const configPath = join(homedir(), ".gemini", "config", "config.json");
+  try {
+    const content = await readFile(configPath, "utf8");
+    const data = JSON.parse(content) as Record<string, unknown>;
+    const userSettings = isRecord(data.userSettings)
+      ? data.userSettings
+      : undefined;
+    return normalizePermissionPreset(userSettings?.permissionPreset);
+  } catch {
+    return undefined;
+  }
 }
 
 export async function getProjects(
@@ -218,7 +248,17 @@ export async function getProjects(
               .map((r) => r.folderUri)
               .filter((uri): uri is string => typeof uri === "string" && uri.length > 0)
           : [];
-        projects.push({ id, name, folderUris, isSidecar });
+        const settings = isRecord(data.settings) ? data.settings : undefined;
+        const permissionPreset = normalizePermissionPreset(
+          settings?.permissionPreset,
+        );
+        projects.push({
+          id,
+          name,
+          folderUris,
+          isSidecar,
+          ...(permissionPreset ? { permissionPreset } : {}),
+        });
       } catch {
         // ignore invalid json
       }

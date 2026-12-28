@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { Sidebar } from "../components/Sidebar";
 import type { ConversationEntry } from "../hooks/useConversations";
@@ -30,6 +30,8 @@ describe("Sidebar conversation management & archive filter", () => {
     onNew: vi.fn(),
     onNewInProject: vi.fn(),
     onDelete: vi.fn(),
+    onDeleteProject: vi.fn(),
+    onBatchDelete: vi.fn(),
     onRename: vi.fn(),
     onTogglePin: vi.fn(),
     onToggleArchive: vi.fn(),
@@ -242,5 +244,336 @@ describe("Sidebar conversation management & archive filter", () => {
     expect(document.querySelectorAll(".workspace-group-name").length).toBe(0);
     expect(screen.getByText("Running Task")).toBeInTheDocument();
     expect(screen.getByText("Idle Task")).toBeInTheDocument();
+  });
+
+  it("shows confirmation modal with conversation counts before deleting a project", async () => {
+    const projects = [
+      {
+        id: "proj-gw",
+        name: "Googlework",
+        folderUris: ["file:///d%3A/Googlework"],
+      },
+    ];
+    const conversations = [
+      makeEntry("c1", "Active 1", {
+        projectId: "proj-gw",
+        projectName: "Googlework",
+      }),
+      makeEntry("c2", "Active 2", {
+        projectId: "proj-gw",
+        projectName: "Googlework",
+      }),
+      makeEntry("c3", "Archived 1", {
+        projectId: "proj-gw",
+        projectName: "Googlework",
+        archived: true,
+        annotations: { archived: true },
+      }),
+      makeEntry("c-none", "Standalone Chat"),
+    ];
+
+    defaultProps.onDeleteProject.mockResolvedValueOnce(undefined);
+
+    render(
+      <Sidebar
+        {...defaultProps}
+        projects={projects}
+        conversations={conversations}
+      />,
+    );
+
+    // Standalone Conversations section has no delete project button
+    expect(
+      screen.queryByRole("button", { name: "Delete project Conversations" }),
+    ).not.toBeInTheDocument();
+
+    // Open delete confirmation modal for Googlework
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete project Googlework" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "Delete project?" });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Googlework");
+    expect(dialog).toHaveTextContent(
+      "This project contains 2 active conversations and 1 archived conversation.",
+    );
+    expect(defaultProps.onDeleteProject).not.toHaveBeenCalled();
+
+    // Cancel closes dialog without calling onDeleteProject
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(defaultProps.onDeleteProject).not.toHaveBeenCalled();
+
+    // Re-open and confirm
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete project Googlework" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => {
+      expect(defaultProps.onDeleteProject).toHaveBeenCalledWith("proj-gw");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("keeps confirmation modal open and shows error if project deletion fails", async () => {
+    const projects = [
+      {
+        id: "proj-fail",
+        name: "FailProject",
+        folderUris: [],
+      },
+    ];
+    defaultProps.onDeleteProject.mockRejectedValueOnce(
+      new Error("API 502: LS unavailable"),
+    );
+
+    render(
+      <Sidebar
+        {...defaultProps}
+        projects={projects}
+        conversations={[]}
+      />,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete project FailProject" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "API 502: LS unavailable",
+      );
+      expect(
+        screen.getByRole("dialog", { name: "Delete project?" }),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("supports selecting and batch deleting a single conversation", async () => {
+    const conversations = [
+      makeEntry("c1", "Single Chat"),
+      makeEntry("c2", "Keep Chat"),
+    ];
+    defaultProps.onBatchDelete.mockResolvedValueOnce({
+      deletedConversationIds: ["c1"],
+      deletedProjectIds: [],
+      failed: [],
+    });
+
+    render(<Sidebar {...defaultProps} conversations={conversations} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Batch select" }));
+    const deleteBtn = screen.getByRole("button", { name: "Delete selected (0)" });
+    expect(deleteBtn).toBeDisabled();
+
+    // Selecting row toggles selection instead of opening conversation
+    fireEvent.click(screen.getByText("Single Chat"));
+    expect(defaultProps.onSelect).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete selected (1)" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete selected items?" });
+    expect(dialog).toHaveTextContent("1 conversation selected");
+    expect(dialog).toHaveTextContent("Single Chat");
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => {
+      expect(defaultProps.onBatchDelete).toHaveBeenCalledWith({
+        projectIds: [],
+        conversationIds: ["c1"],
+      });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Delete selected/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it("supports multi-selecting projects and conversations (including inside expanded folders)", async () => {
+    const projects = [
+      { id: "proj-1", name: "Alpha", folderUris: [] },
+      { id: "proj-2", name: "Beta", folderUris: [] },
+    ];
+    const conversations = [
+      makeEntry("c-beta", "Beta Inner Chat", {
+        projectId: "proj-2",
+        projectName: "Beta",
+      }),
+      makeEntry("c-solo", "Solo Chat"),
+    ];
+    defaultProps.onBatchDelete.mockResolvedValueOnce({
+      deletedConversationIds: ["c-solo", "c-beta"],
+      deletedProjectIds: ["proj-1"],
+      failed: [],
+    });
+
+    render(
+      <Sidebar
+        {...defaultProps}
+        projects={projects}
+        conversations={conversations}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Batch select" }));
+    // Select project Alpha via checkbox
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select project Alpha" }));
+    // Expand Beta folder (should stay in selection mode and NOT select Beta)
+    fireEvent.click(screen.getByRole("button", { name: /^Beta/i }));
+    // Select inner chat inside Beta and standalone Solo Chat
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select conversation Beta Inner Chat" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select conversation Solo Chat" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete selected (3)" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete selected items?" });
+    expect(dialog).toHaveTextContent("1 project, 2 conversations selected");
+    expect(dialog).toHaveTextContent("Alpha");
+    expect(dialog).toHaveTextContent("Beta Inner Chat");
+    expect(dialog).toHaveTextContent("Solo Chat");
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => {
+      expect(defaultProps.onBatchDelete).toHaveBeenCalledWith({
+        projectIds: ["proj-1"],
+        conversationIds: ["c-beta", "c-solo"],
+      });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("supports select all / clear and keeps failed items selected on partial failure", async () => {
+    const projects = [{ id: "proj-1", name: "Alpha", folderUris: [] }];
+    const conversations = [makeEntry("c1", "Chat One")];
+    defaultProps.onBatchDelete.mockResolvedValueOnce({
+      deletedConversationIds: ["c1"],
+      deletedProjectIds: [],
+      failed: [{ kind: "project", id: "proj-1", error: "locked" }],
+    });
+
+    render(
+      <Sidebar
+        {...defaultProps}
+        projects={projects}
+        conversations={conversations}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Batch select" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(screen.getByRole("button", { name: "Delete selected (2)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(screen.getByRole("button", { name: "Delete selected (0)" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete selected (2)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("1 item failed to delete.");
+      expect(screen.getByRole("alert")).toHaveTextContent("locked");
+      expect(
+        screen.getByRole("checkbox", { name: "Select project Alpha" }),
+      ).toBeChecked();
+      expect(
+        screen.getByRole("checkbox", { name: "Select conversation Chat One" }),
+      ).not.toBeChecked();
+    });
+  });
+
+  it("flips conversation context menu upward when near the bottom of the viewport", () => {
+    const conversations = [makeEntry("c-bottom", "Bottom Chat")];
+    const origInnerHeight = window.innerHeight;
+    Object.defineProperty(window, "innerHeight", {
+      configurable: true,
+      value: 600,
+    });
+
+    try {
+      render(<Sidebar {...defaultProps} conversations={conversations} />);
+      const moreBtn = screen.getByRole("button", { name: "More options" });
+      vi.spyOn(moreBtn, "getBoundingClientRect").mockReturnValue({
+        top: 540,
+        bottom: 568,
+        left: 260,
+        right: 288,
+        width: 28,
+        height: 28,
+        x: 260,
+        y: 540,
+        toJSON: () => ({}),
+      });
+
+      const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+      const protoSpy = vi
+        .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: HTMLElement) {
+          if (this.getAttribute("role") === "menu") {
+            return {
+              top: 0,
+              bottom: 160,
+              left: 0,
+              right: 140,
+              width: 140,
+              height: 160,
+              x: 0,
+              y: 0,
+              toJSON: () => ({}),
+            };
+          }
+          return origGetRect.call(this);
+        });
+
+      fireEvent.click(moreBtn);
+      const menu = screen.getByRole("menu");
+      // Flipped above the anchor (540 - 160 - 4 = 376) instead of overflowing below 568
+      expect(parseFloat(menu.style.top)).toBeLessThan(540);
+      expect(parseFloat(menu.style.top)).toBeGreaterThanOrEqual(8);
+
+      protoSpy.mockRestore();
+    } finally {
+      Object.defineProperty(window, "innerHeight", {
+        configurable: true,
+        value: origInnerHeight,
+      });
+    }
+  });
+
+  it("creates a new project from the Projects section modal", async () => {
+    const onCreateProject = vi.fn().mockResolvedValue({
+      id: "proj-new",
+      name: "NewProj",
+      folderUris: ["file:///d%3A/NewProj"],
+    });
+
+    render(
+      <Sidebar
+        {...defaultProps}
+        projects={[]}
+        conversations={[]}
+        onCreateProject={onCreateProject}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const dialog = screen.getByRole("dialog", { name: "New project" });
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.change(
+      screen.getByPlaceholderText(/e\.g\. My App/i),
+      { target: { value: "NewProj" } },
+    );
+    fireEvent.change(
+      screen.getByPlaceholderText(/e\.g\. D:\\Projects\\my-app/i),
+      { target: { value: "D:\\NewProj" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => {
+      expect(onCreateProject).toHaveBeenCalledWith({
+        name: "NewProj",
+        folderPath: "D:\\NewProj",
+      });
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
   });
 });

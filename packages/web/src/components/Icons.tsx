@@ -302,3 +302,9 @@ export const IconShieldAlert = ({ size = 16, className }: IconProps) =>
     "M12 8v4",
     "M12 16h.01",
   ]);
+
+export const IconCheckSquare = ({ size = 16, className }: IconProps) =>
+  m(size, className, [
+    "m9 11 3 3L22 4",
+    "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
+  ]);

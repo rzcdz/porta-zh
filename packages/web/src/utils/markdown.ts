@@ -109,11 +109,11 @@ marked.setOptions({ gfm: true, breaks: true, renderer });
 
 const markdownCache = new Map<string, string>();
 
-/** Convert file:// URIs in markdown to proxy URLs */
+/** Convert file:// URIs and Windows local image paths in markdown to proxy URLs */
 export function rewriteFileUris(text: string): string {
   const base = import.meta.env.VITE_API_BASE ?? "";
   return text.replace(
-    /!\[([^\]]*)\]\((file:\/\/[^)]+)\)/g,
+    /!\[([^\]]*)\]\(((?:file:\/\/|[A-Za-z]:[\\/])[^)]+)\)/g,
     (_match, alt, uri) =>
       `![${alt}](${base}/api/files?uri=${encodeURIComponent(uri)})`,
   );

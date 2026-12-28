@@ -192,4 +192,44 @@ describe("ChatInput", () => {
     expect(mockOnPermissionChange).toHaveBeenCalledWith("AGENT_PERMISSION_PRESET_TURBO");
     expect(trigger).toHaveTextContent("Turbo");
   });
+
+  it("syncs displayed and submitted model when switching conversations", async () => {
+    const { rerender } = render(
+      <ChatInput
+        {...defaultProps}
+        draft="msg1"
+        defaultModel="MODEL_PLACEHOLDER_M532"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTitle("Select model")).toHaveTextContent(
+        "Gemini 4 Neon (High)",
+      );
+    });
+
+    rerender(
+      <ChatInput
+        {...defaultProps}
+        draft="msg2"
+        defaultModel="MODEL_PLACEHOLDER_M540"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTitle("Select model")).toHaveTextContent(
+        "Gemini 4 Hydrogen (High)",
+      );
+    });
+
+    fireEvent.click(screen.getByTitle("Send (Enter)"));
+    await waitFor(() => {
+      expect(mockOnSend).toHaveBeenCalledWith(
+        "msg2",
+        "MODEL_PLACEHOLDER_M540",
+        undefined,
+        "conversational",
+      );
+    });
+  });
 });

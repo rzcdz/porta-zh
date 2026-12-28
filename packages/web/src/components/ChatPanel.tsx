@@ -45,6 +45,10 @@ import {
   IconAlertTriangle,
   IconChevron,
 } from "./Icons";
+import {
+  extractLatestModelFromSteps,
+  type DetectedConversationModel,
+} from "../utils/conversationModel";
 import type { AskQuestionEntry, ChatMessage, TargetApp } from "../types";
 
 interface Props {
@@ -84,6 +88,11 @@ interface Props {
   conversationTitle?: string;
   /** Called when the WS reports the agent went idle — triggers sidebar refresh. */
   onSidebarRefresh?: () => void;
+  /** Called whenever the conversation's latest model is detected from loaded steps. */
+  onDetectedModel?: (
+    cascadeId: string,
+    detected: DetectedConversationModel,
+  ) => void;
 }
 
 function planNeedsChineseTranslation(text: string): boolean {
@@ -457,7 +466,38 @@ function SystemMessage({
 interface MediaItem {
   mimeType?: string;
   inlineData?: string;
+  uri?: string;
+  sourceUri?: string;
   payload?: { case?: string; value?: string };
+}
+
+function resolveMediaSrc(item: MediaItem): string | null {
+  if (item.mimeType && !item.mimeType.toLowerCase().startsWith("image/")) {
+    return null;
+  }
+
+  const mimeType = item.mimeType ?? "image/png";
+  const inlineData =
+    item.inlineData ??
+    (item.payload?.case === "inlineData" ? item.payload.value : undefined);
+  if (inlineData) {
+    return `data:${mimeType};base64,${inlineData}`;
+  }
+
+  const rawUri = (
+    item.uri ??
+    item.sourceUri ??
+    (item.payload?.case === "uri" ? item.payload.value : undefined) ??
+    ""
+  ).trim();
+  if (!rawUri) return null;
+
+  if (/^(https?:|data:|blob:)/i.test(rawUri)) {
+    return rawUri;
+  }
+
+  const base = import.meta.env.VITE_API_BASE ?? "";
+  return `${base}/api/files?uri=${encodeURIComponent(rawUri)}`;
 }
 
 /** Render media thumbnails from a user message */
@@ -468,28 +508,23 @@ function MediaThumbs({
   media: unknown[];
   onImageClick?: (src: string) => void;
 }) {
+  const items = media
+    .map((m) => resolveMediaSrc(m as MediaItem))
+    .filter((src): src is string => Boolean(src));
+  if (items.length === 0) return null;
+
   return (
     <div className="message-media">
-      {media.map((m, i) => {
-        const item = m as MediaItem;
-        const mimeType = item.mimeType ?? "image/png";
-        const inlineData =
-          item.inlineData ??
-          (item.payload?.case === "inlineData"
-            ? item.payload.value
-            : undefined);
-        if (!inlineData) return null;
-        const src = `data:${mimeType};base64,${inlineData}`;
-        return (
-          <img
-            key={i}
-            src={src}
-            alt="attachment"
-            className="message-media-thumb"
-            onClick={() => onImageClick?.(src)}
-          />
-        );
-      })}
+      {items.map((src, i) => (
+        <img
+          key={`${src}-${i}`}
+          src={src}
+          alt="attachment"
+          className="message-media-thumb"
+          loading="lazy"
+          onClick={() => onImageClick?.(src)}
+        />
+      ))}
     </div>
   );
 }
@@ -764,6 +799,7 @@ export function ChatPanel({
   autoTranslatePlan = true,
   conversationTitle,
   onSidebarRefresh,
+  onDetectedModel,
 }: Props) {
   const { t } = useI18n();
   const {
@@ -847,10 +883,19 @@ export function ChatPanel({
   }, [cascadeId]);
 
   const serverMessages = useMemo(() => stepsToMessages(rawSteps), [rawSteps]);
+  const detectedModel = useMemo(
+    () => extractLatestModelFromSteps(rawSteps),
+    [rawSteps],
+  );
   const liveImplementationPlan = useMemo(
     () => latestImplementationPlan(rawSteps),
     [rawSteps],
   );
+
+  useEffect(() => {
+    if (!detectedModel || !onDetectedModel) return;
+    onDetectedModel(cascadeId, detectedModel);
+  }, [cascadeId, detectedModel, onDetectedModel]);
   const {
     messages,
     confirmedOptimisticIds,

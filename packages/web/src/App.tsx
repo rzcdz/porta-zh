@@ -30,8 +30,10 @@ import {
   getCustomTitleIds,
   resolveConversationTitle,
 } from "./utils/conversationTitle";
+import type { DetectedConversationModel } from "./utils/conversationModel";
 import type {
   AskQuestionEntry,
+  BatchDeleteResult,
   HealthResponse,
   MediaAttachment,
   PermissionPreset,
@@ -96,6 +98,7 @@ function ChatView() {
   const {
     conversations,
     projects,
+    defaultPermissionPreset: desktopDefaultPermissionPreset,
     loading,
     refresh,
     optimisticRemove,
@@ -352,20 +355,191 @@ function ChatView() {
     navigateToNewInProject(currentProjectId, selectedProject?.folderUris[0]);
   }, [navigateToNewInProject, currentProjectId, selectedProject]);
 
-  const activePermissionPreset: PermissionPreset =
-    activeConv?.summary.annotations?.permissionPreset ??
-    settings.defaultPermissionPreset ??
-    "AGENT_PERMISSION_PRESET_REQUEST_REVIEW";
+  const handleCreateProject = useCallback(
+    async (payload: { name?: string; folderPath?: string }) => {
+      const created = await api.createProject(payload);
+      await refresh();
+      const uri = created.folderUris?.[0];
+      const slug = uri
+        ? slugFromUri(uri)
+        : encodeURIComponent(created.name || created.id);
+      navigate(`/${slug}?projectId=${encodeURIComponent(created.id)}`);
+      setOptimisticMessages([]);
+      if (isMobile()) setSidebarOpen(false);
+    },
+    [navigate, refresh, setOptimisticMessages],
+  );
+
+  const handleDeleteProject = useCallback(
+    async (projectId: string) => {
+      await api.deleteProject(projectId);
+      const activeConvProjectId =
+        activeConv?.summary.projectId ??
+        activeConv?.summary.trajectoryMetadata?.projectId;
+      const shouldNavigateAway =
+        activeConvProjectId === projectId || currentProjectId === projectId;
+      if (shouldNavigateAway) {
+        const remaining = projects.filter((p) => p.id !== projectId);
+        const nextProject = remaining[0];
+        if (nextProject) {
+          const uri = nextProject.folderUris[0];
+          const slug = uri
+            ? slugFromUri(uri)
+            : encodeURIComponent(nextProject.name);
+          navigate(`/${slug}?projectId=${encodeURIComponent(nextProject.id)}`);
+        } else {
+          navigate("/standalone?projectId=none");
+        }
+        setOptimisticMessages([]);
+      }
+      await refresh();
+    },
+    [
+      activeConv,
+      currentProjectId,
+      projects,
+      navigate,
+      refresh,
+      setOptimisticMessages,
+    ],
+  );
+
+  const handleBatchDelete = useCallback(
+    async (payload: {
+      projectIds: string[];
+      conversationIds: string[];
+    }): Promise<BatchDeleteResult> => {
+      const result = await api.batchDelete(payload);
+      const deletedConvSet = new Set(result.deletedConversationIds);
+      const deletedProjSet = new Set(result.deletedProjectIds);
+      const activeConvProjectId =
+        activeConv?.summary.projectId ??
+        activeConv?.summary.trajectoryMetadata?.projectId;
+      const shouldNavigateAway =
+        (activeId !== null && deletedConvSet.has(activeId)) ||
+        (!!activeConvProjectId && deletedProjSet.has(activeConvProjectId)) ||
+        (currentProjectId !== null && deletedProjSet.has(currentProjectId));
+      if (shouldNavigateAway) {
+        const remaining = projects.filter((p) => !deletedProjSet.has(p.id));
+        const nextProject = remaining[0];
+        if (nextProject) {
+          const uri = nextProject.folderUris[0];
+          const slug = uri
+            ? slugFromUri(uri)
+            : encodeURIComponent(nextProject.name);
+          navigate(`/${slug}?projectId=${encodeURIComponent(nextProject.id)}`);
+        } else {
+          navigate("/standalone?projectId=none");
+        }
+        setOptimisticMessages([]);
+      }
+      await refresh();
+      return result;
+    },
+    [
+      activeId,
+      activeConv,
+      currentProjectId,
+      projects,
+      navigate,
+      refresh,
+      setOptimisticMessages,
+    ],
+  );
+
+  const [newChatPermissionPreset, setNewChatPermissionPreset] =
+    useState<PermissionPreset | null>(null);
+
+  const activeConvProjectId =
+    activeConv?.summary.projectId ??
+    activeConv?.summary.trajectoryMetadata?.projectId;
+  const activeConvProject = activeConvProjectId
+    ? projects.find((p) => p.id === activeConvProjectId)
+    : undefined;
+
+  const activePermissionPreset: PermissionPreset = activeId
+    ? (activeConv?.summary.annotations?.permissionPreset ??
+        activeConvProject?.permissionPreset ??
+        desktopDefaultPermissionPreset ??
+        settings.defaultPermissionPreset ??
+        "AGENT_PERMISSION_PRESET_REQUEST_REVIEW")
+    : (newChatPermissionPreset ??
+        selectedProject?.permissionPreset ??
+        desktopDefaultPermissionPreset ??
+        settings.defaultPermissionPreset ??
+        "AGENT_PERMISSION_PRESET_REQUEST_REVIEW");
 
   const handleSelectPermissionPreset = useCallback(
     (preset: PermissionPreset) => {
       if (activeId) {
         void handlePermissionPresetChange(activeId, preset);
       } else {
+        setNewChatPermissionPreset(preset);
         updateSettings({ defaultPermissionPreset: preset });
       }
     },
     [activeId, handlePermissionPresetChange, updateSettings],
+  );
+
+  const [detectedModels, setDetectedModels] = useState<
+    Record<string, DetectedConversationModel>
+  >({});
+  const [conversationModelOverrides, setConversationModelOverrides] = useState<
+    Record<string, { model: string; atStepKey: string | null }>
+  >({});
+
+  const handleDetectedModel = useCallback(
+    (id: string, detected: DetectedConversationModel) => {
+      setDetectedModels((prev) => {
+        const existing = prev[id];
+        if (
+          existing &&
+          existing.model === detected.model &&
+          existing.stepKey === detected.stepKey
+        ) {
+          return prev;
+        }
+        return { ...prev, [id]: detected };
+      });
+      setConversationModelOverrides((prev) => {
+        const override = prev[id];
+        if (!override || override.atStepKey === detected.stepKey) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    },
+    [],
+  );
+
+  const activeDetectedModel = activeId ? detectedModels[activeId] : undefined;
+  const activeModelOverride = activeId
+    ? conversationModelOverrides[activeId]
+    : undefined;
+  const activeModel: string | null = activeId
+    ? activeModelOverride &&
+      activeModelOverride.atStepKey === (activeDetectedModel?.stepKey ?? null)
+      ? activeModelOverride.model
+      : (activeDetectedModel?.model ?? settings.defaultModel)
+    : settings.defaultModel;
+
+  const handleSelectModel = useCallback(
+    (model: string) => {
+      if (activeId) {
+        setConversationModelOverrides((prev) => ({
+          ...prev,
+          [activeId]: {
+            model,
+            atStepKey: detectedModels[activeId]?.stepKey ?? null,
+          },
+        }));
+      } else {
+        updateSettings({ defaultModel: model });
+      }
+    },
+    [activeId, detectedModels, updateSettings],
   );
 
   const headerProjectName = activeId
@@ -432,11 +606,15 @@ function ChatView() {
         onSelect={(id) => {
           setOptimisticMessages([]);
           navigate(chatUrl(id));
+          refresh();
           if (isMobile()) setSidebarOpen(false);
         }}
         onNew={handleNew}
         onNewInProject={navigateToNewInProject}
+        onCreateProject={handleCreateProject}
         onDelete={handleDelete}
+        onDeleteProject={handleDeleteProject}
+        onBatchDelete={handleBatchDelete}
         onRename={handleRename}
         onTogglePin={handleTogglePin}
         onToggleArchive={handleToggleArchive}
@@ -489,6 +667,7 @@ function ChatView() {
             autoTranslatePlan={settings.autoTranslatePlan !== false}
             conversationTitle={headerTitle}
             onSidebarRefresh={refresh}
+            onDetectedModel={handleDetectedModel}
           />
         ) : (
           <div
@@ -588,8 +767,8 @@ function ChatView() {
             disabled={!connected}
             draft={draftText}
             onDraftChange={handleDraftChange}
-            defaultModel={settings.defaultModel}
-            onModelChange={(model) => updateSettings({ defaultModel: model })}
+            defaultModel={activeModel}
+            onModelChange={handleSelectModel}
             defaultPlannerType={settings.defaultPlannerType}
             permissionPreset={activePermissionPreset}
             onPermissionPresetChange={handleSelectPermissionPreset}

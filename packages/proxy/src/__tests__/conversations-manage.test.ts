@@ -316,4 +316,192 @@ describe("conversation management routes", () => {
       ls,
     );
   });
+
+  it("deletes a desktop project via DELETE /api/projects/:id using DeleteProject RPC", async () => {
+    mockRpcCall.mockResolvedValueOnce({});
+
+    const res = await makeApp().request("/api/projects/proj-1", {
+      method: "DELETE",
+    });
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      deleted: true,
+      id: "proj-1",
+    });
+    expect(mockRpcCall).toHaveBeenCalledWith(
+      "DeleteProject",
+      { id: "proj-1" },
+      ls,
+    );
+  });
+
+  it("returns 503 when deleting a project with no LS instance and prefers unscoped hub LS", async () => {
+    mockGetInstances.mockResolvedValueOnce([]);
+    const noLs = await makeApp().request("/api/projects/proj-1", {
+      method: "DELETE",
+    });
+    expect(noLs.status).toBe(503);
+
+    const scopedLs: LSInstance = {
+      ...ls,
+      pid: 100,
+      httpsPort: 50001,
+      workspaceId: "file_d_Googlework",
+    };
+    const hubLs: LSInstance = {
+      ...ls,
+      pid: 101,
+      httpsPort: 50002,
+      workspaceId: undefined,
+    };
+    mockGetInstances.mockResolvedValueOnce([scopedLs, hubLs]);
+    mockRpcCall.mockResolvedValueOnce({});
+
+    const ok = await makeApp().request("/api/projects/proj-1", {
+      method: "DELETE",
+    });
+    expect(ok.status).toBe(200);
+    expect(mockRpcCall).toHaveBeenCalledWith(
+      "DeleteProject",
+      { id: "proj-1" },
+      hubLs,
+    );
+  });
+
+  it("validates empty payloads and missing LS on POST /api/batch-delete", async () => {
+    const emptyRes = await makeApp().request("/api/batch-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectIds: [], conversationIds: ["   "] }),
+    });
+    expect(emptyRes.status).toBe(400);
+
+    mockGetInstances.mockResolvedValueOnce([]);
+    const noLs = await makeApp().request("/api/batch-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ projectIds: ["proj-1"] }),
+    });
+    expect(noLs.status).toBe(503);
+  });
+
+  it("deletes conversations before projects and deduplicates IDs in POST /api/batch-delete", async () => {
+    const callOrder: string[] = [];
+    mockRpcForConversation.mockImplementation(async (method, id) => {
+      callOrder.push(`${method}:${id}`);
+      return {};
+    });
+    mockRpcCall.mockImplementation(async (method, body) => {
+      callOrder.push(`${method}:${(body as { id: string }).id}`);
+      return {};
+    });
+
+    const res = await makeApp().request("/api/batch-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        projectIds: ["proj-1", "proj-1"],
+        conversationIds: ["c-1", "c-2", "c-1"],
+      }),
+    });
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      deletedConversationIds: ["c-1", "c-2"],
+      deletedProjectIds: ["proj-1"],
+      failed: [],
+    });
+    expect(callOrder).toEqual([
+      "DeleteCascadeTrajectory:c-1",
+      "DeleteCascadeTrajectory:c-2",
+      "DeleteProject:proj-1",
+    ]);
+  });
+
+  it("reports partial failures cleanly in POST /api/batch-delete", async () => {
+    mockRpcForConversation.mockImplementation(async (_method, id) => {
+      if (id === "c-bad") throw new Error("conv failed");
+      return {};
+    });
+    mockRpcCallService.mockRejectedValueOnce(new Error("fallback failed"));
+    mockRpcCall.mockImplementation(async (_method, body) => {
+      if ((body as { id: string }).id === "p-bad") {
+        throw new Error("proj failed");
+      }
+      return {};
+    });
+
+    const res = await makeApp().request("/api/batch-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        conversationIds: ["c-ok", "c-bad"],
+        projectIds: ["p-ok", "p-bad"],
+      }),
+    });
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      deletedConversationIds: ["c-ok"],
+      deletedProjectIds: ["p-ok"],
+      failed: [
+        { kind: "conversation", id: "c-bad", error: "conv failed" },
+        { kind: "project", id: "p-bad", error: "proj failed" },
+      ],
+    });
+  });
+
+  it("creates a desktop project via POST /api/projects using CreateProject RPC", async () => {
+    mockRpcCall.mockResolvedValueOnce({});
+
+    const bad = await makeApp().request("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(bad.status).toBe(400);
+
+    const res = await makeApp().request("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "My Mobile Project",
+        folderPath: "D:\\Projects\\my-app",
+      }),
+    });
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as {
+      id: string;
+      name: string;
+      folderUris: string[];
+    };
+    expect(created.id).toBeTruthy();
+    expect(created.name).toBe("My Mobile Project");
+    expect(created.folderUris).toEqual(["file:///d%3A/Projects/my-app"]);
+    expect(mockRpcCall).toHaveBeenCalledWith(
+      "CreateProject",
+      {
+        project: {
+          id: created.id,
+          name: "My Mobile Project",
+          projectResources: {
+            resources: [{ folderUri: "file:///d%3A/Projects/my-app" }],
+          },
+        },
+      },
+      ls,
+    );
+  });
+
+  it("derives project name from folderPath when name is omitted in POST /api/projects", async () => {
+    mockRpcCall.mockResolvedValueOnce({});
+
+    const res = await makeApp().request("/api/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folderPath: "D:\\Googlework\\porta" }),
+    });
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as { name: string; folderUris: string[] };
+    expect(created.name).toBe("porta");
+    expect(created.folderUris).toEqual(["file:///d%3A/Googlework/porta"]);
+  });
 });

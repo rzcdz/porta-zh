@@ -191,6 +191,42 @@ export const api = {
   deleteConversation: (cascadeId: string) =>
     request(`/api/conversations/${cascadeId}`, { method: "DELETE" }),
 
+  createProject: (payload: {
+    name?: string;
+    folderPath?: string;
+    folderUri?: string;
+  }) =>
+    request<import("../types").ProjectInfo>("/api/projects", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  browseProjectDirs: (path?: string) => {
+    const params = new URLSearchParams();
+    if (path) params.set("path", path);
+    const qs = params.toString();
+    return request<{
+      path: string | null;
+      parentPath: string | null;
+      entries: Array<{ name: string; path: string }>;
+    }>(`/api/projects/browse${qs ? `?${qs}` : ""}`);
+  },
+
+  deleteProject: (projectId: string) =>
+    request<{ deleted: boolean; id: string }>(
+      `/api/projects/${encodeURIComponent(projectId)}`,
+      { method: "DELETE" },
+    ),
+
+  batchDelete: (payload: {
+    projectIds?: string[];
+    conversationIds?: string[];
+  }) =>
+    request<import("../types").BatchDeleteResult>("/api/batch-delete", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
   updateConversation: (
     cascadeId: string,
     patch: {

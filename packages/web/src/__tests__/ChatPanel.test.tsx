@@ -297,4 +297,68 @@ describe("ChatPanel", () => {
       });
     }
   });
+
+  it("reports the latest detected model from loaded steps", () => {
+    const onDetectedModel = vi.fn();
+    mockSteps([
+      {
+        type: "CORTEX_STEP_TYPE_USER_INPUT",
+        metadata: { createdAt: "2026-12-28T11:11:43Z" },
+        userInput: {
+          items: [{ text: "New desktop chat" }],
+          userConfig: {
+            plannerConfig: { planModel: "MODEL_PLACEHOLDER_M533" },
+          },
+        },
+      },
+    ]);
+
+    render(
+      <ChatPanel
+        cascadeId="desktop-conv-1"
+        onRevert={vi.fn()}
+        onFilePermission={vi.fn()}
+        onDetectedModel={onDetectedModel}
+      />,
+    );
+
+    expect(onDetectedModel).toHaveBeenCalledWith("desktop-conv-1", {
+      model: "MODEL_PLACEHOLDER_M533",
+      stepKey: ":2026-12-28T11:11:43Z:MODEL_PLACEHOLDER_M533",
+    });
+  });
+
+  it("renders user message images stored as local uri via /api/files", () => {
+    const uri =
+      "C:/Users/tester/.gemini/antigravity/brain/conv-1/.user_uploaded/uploaded_media.jpg";
+    mockSteps([
+      {
+        type: "CORTEX_STEP_TYPE_USER_INPUT",
+        userInput: {
+          items: [{ text: "Look at this screenshot" }],
+          media: [
+            {
+              mimeType: "image/jpeg",
+              uri,
+              sourceUri: uri,
+            },
+          ],
+        },
+      },
+    ]);
+
+    render(
+      <ChatPanel
+        cascadeId="conv-1"
+        onRevert={vi.fn()}
+        onFilePermission={vi.fn()}
+      />,
+    );
+
+    const img = screen.getByAltText("attachment") as HTMLImageElement;
+    expect(img).toBeInTheDocument();
+    expect(img.getAttribute("src")).toBe(
+      `/api/files?uri=${encodeURIComponent(uri)}`,
+    );
+  });
 });
