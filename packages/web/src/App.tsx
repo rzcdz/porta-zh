@@ -12,6 +12,7 @@ import { ChatHeader } from "./components/ChatHeader";
 import { ChatPanel } from "./components/ChatPanel";
 import { ChatInput } from "./components/ChatInput";
 import { SettingsPanel } from "./components/SettingsPanel";
+import { AutomationsPanel } from "./components/AutomationsPanel";
 import {
   WorkspaceSelector,
   type SelectableTarget,
@@ -46,6 +47,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/:projectSlug/settings" element={<ChatView />} />
+      <Route path="/:projectSlug/automations" element={<ChatView />} />
       <Route path="/:projectSlug" element={<ChatView />} />
       <Route path="/:projectSlug/:chatId" element={<ChatView />} />
     </Routes>
@@ -93,6 +95,7 @@ function ChatView() {
   const navigate = useNavigate();
   const location = useLocation();
   const isSettingsPage = location.pathname.endsWith("/settings");
+  const isAutomationsPage = location.pathname.endsWith("/automations");
   const activeId = chatId ?? null;
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 480);
   const isMobile = () => window.innerWidth <= 480;
@@ -555,15 +558,19 @@ function ChatView() {
     : selectedProject?.name ?? t.noWorkspace;
 
   // Header info
-  const headerTitle = activeId
-    ? activeConv
-      ? resolveConversationTitle(
-          activeConv.summary,
-          locale,
-          customTitleIds.has(activeConv.id),
-        )
-      : t.session
-    : t.newChat;
+  const headerTitle = isAutomationsPage
+    ? t.automationsTitle
+    : isSettingsPage
+      ? t.settingsTitle
+      : activeId
+        ? activeConv
+          ? resolveConversationTitle(
+              activeConv.summary,
+              locale,
+              customTitleIds.has(activeConv.id),
+            )
+          : t.session
+        : t.newChat;
 
   // ── Mobile Swipe Gestures ──
   const touchStartX = useRef(0);
@@ -622,10 +629,16 @@ function ChatView() {
         onRename={handleRename}
         onTogglePin={handleTogglePin}
         onToggleArchive={handleToggleArchive}
+        onAutomations={() => {
+          navigate(`/${projectSlug ?? "unknown"}/automations`);
+          if (isMobile()) setSidebarOpen(false);
+        }}
+        isAutomationsActive={isAutomationsPage}
         onSettings={() => {
           navigate(`/${projectSlug ?? "unknown"}/settings`);
           if (isMobile()) setSidebarOpen(false);
         }}
+        isSettingsActive={isSettingsPage}
         loading={loading}
         connected={connected}
         isOpen={sidebarOpen}
@@ -646,7 +659,12 @@ function ChatView() {
           onTargetAppChange={(app) => updateSettings({ targetApp: app })}
           onMenuToggle={() => setSidebarOpen(true)}
         />
-        {isSettingsPage ? (
+        {isAutomationsPage ? (
+          <AutomationsPanel
+            onBack={() => navigate(`/${projectSlug ?? "unknown"}`)}
+            targetApp={settings.targetApp}
+          />
+        ) : isSettingsPage ? (
           <SettingsPanel
             settings={settings}
             onUpdate={updateSettings}
@@ -766,7 +784,7 @@ function ChatView() {
             )}
           </div>
         )}
-        {!isSettingsPage && (
+        {!isSettingsPage && !isAutomationsPage && (
           <ChatInput
             onSend={handleSend}
             onStop={handleStop}

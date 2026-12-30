@@ -585,3 +585,34 @@ export interface TokenUsageSummary {
     allTime: ModelFamilyUsage[];
   };
 }
+
+// ── Automations (scheduled tasks) ──
+
+export type AutomationKind = "sidecar" | "trigger";
+
+export interface AutomationItem {
+  id: string;
+  kind: AutomationKind;
+  displayName: string;
+  description: string;
+  enabled: boolean;
+  status: string;
+  lastError?: string;
+  cronExpression: string | null;
+  timeZone: string | null;
+  isOnce?: boolean;
+  reuseConversation?: boolean;
+  nextRunAt: string | null;
+  lastRunAt?: string | null;
+  modelId?: string | null;
+  modelLabel?: string | null;
+  modelIsDefault?: boolean;
+  canDelete: boolean;
+  canToggle: boolean;
+  isBundled?: boolean;
+  pluginPath?: string;
+}
+
+export interface AutomationsResponse {
+  automations: AutomationItem[];
+}

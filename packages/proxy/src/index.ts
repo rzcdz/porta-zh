@@ -18,6 +18,7 @@ import { registerSearchRoutes } from "./routes/search.js";
 import { registerSuggestionRoutes } from "./routes/suggestions.js";
 import { registerTokenRoutes } from "./routes/tokens.js";
 import { registerTranslateRoutes } from "./routes/translate.js";
+import { registerAutomationRoutes } from "./routes/automations.js";
 import { registerRpcPassthroughRoutes } from "./routes/rpcPassthrough.js";
 import {
   assertSupportedListenHost,
@@ -76,6 +77,7 @@ registerSearchRoutes(app);
 registerSuggestionRoutes(app);
 registerTokenRoutes(app);
 registerTranslateRoutes(app);
+registerAutomationRoutes(app);
 registerRpcPassthroughRoutes(app);
 
 // ── Start ──

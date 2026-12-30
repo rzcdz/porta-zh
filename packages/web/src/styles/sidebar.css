@@ -149,6 +149,11 @@
   transition: all var(--transition-fast);
 }
 
+.sidebar-action-btn.active {
+  background: var(--bg-active);
+  color: var(--text-accent);
+}
+
 .sidebar-action-icon {
   width: 20px;
   text-align: center;

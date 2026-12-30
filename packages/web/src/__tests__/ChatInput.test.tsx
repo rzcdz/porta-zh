@@ -290,4 +290,49 @@ describe("ChatInput", () => {
       );
     });
   });
+
+  it("opens and closes fullscreen preview lightbox when clicking uploaded attachment", async () => {
+    const { container } = render(<ChatInput {...defaultProps} />);
+    const fileInput = container.querySelector('input[type="file"]');
+    expect(fileInput).not.toBeNull();
+
+    const file = new File([new Uint8Array([1, 2, 3])], "shot.png", {
+      type: "image/png",
+    });
+
+    fireEvent.change(fileInput as HTMLInputElement, {
+      target: { files: [file] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Preview image" })).toBeInTheDocument();
+    });
+
+    // Click thumbnail -> open lightbox
+    fireEvent.click(screen.getByRole("button", { name: "Preview image" }));
+    const expanded = await screen.findByAltText("shot.png");
+    expect(expanded).toHaveAttribute("src", "blob:mock");
+
+    // Close via close button
+    fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    expect(screen.queryByAltText("shot.png")).not.toBeInTheDocument();
+
+    // Reopen and close via Escape
+    fireEvent.click(screen.getByRole("button", { name: "Preview image" }));
+    expect(await screen.findByAltText("shot.png")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByAltText("shot.png")).not.toBeInTheDocument();
+
+    // Reopen and close via backdrop click
+    fireEvent.click(screen.getByRole("button", { name: "Preview image" }));
+    const overlay = document.querySelector(".lightbox-overlay");
+    expect(overlay).not.toBeNull();
+    fireEvent.click(overlay as Element);
+    expect(screen.queryByAltText("shot.png")).not.toBeInTheDocument();
+
+    // Clicking remove (×) removes thumbnail without opening lightbox
+    fireEvent.click(screen.getByRole("button", { name: "Remove image" }));
+    expect(screen.queryByAltText("attachment")).not.toBeInTheDocument();
+    expect(document.querySelector(".lightbox-overlay")).toBeNull();
+  });
 });

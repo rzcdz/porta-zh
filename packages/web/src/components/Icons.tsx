@@ -308,3 +308,43 @@ export const IconCheckSquare = ({ size = 16, className }: IconProps) =>
     "m9 11 3 3L22 4",
     "M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11",
   ]);
+
+export const IconClock = ({ size = 16, className }: IconProps) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.5}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);
+
+export const IconPlay = ({ size = 16, className }: IconProps) =>
+  d(size, className, "M6 4l14 8-14 8V4z");
+
+export const IconPause = ({ size = 16, className }: IconProps) =>
+  m(size, className, ["M8 5v14", "M16 5v14"]);
+
+export const IconCpu = ({ size = 16, className }: IconProps) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.5}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <rect x="6" y="6" width="12" height="12" rx="2" />
+    <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 15h3M1 9h3M1 15h3" />
+  </svg>
+);

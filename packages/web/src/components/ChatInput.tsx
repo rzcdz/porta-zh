@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { ModelSelector } from "./ModelSelector";
 import { TokenCapsule } from "./TokenCapsule";
 import { QuotaCapsule } from "./QuotaCapsule";
+import { ImageLightbox } from "./ImageLightbox";
 import {
   SuggestionMenu,
   detectTrigger,
@@ -250,6 +251,8 @@ export function ChatInput({
     [onPermissionPresetChange],
   );
   const [attachments, setAttachments] = useState<AttachmentPreview[]>([]);
+  const [previewAttachment, setPreviewAttachment] =
+    useState<AttachmentPreview | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [isPreparingAttachments, setIsPreparingAttachments] = useState(false);
@@ -457,12 +460,19 @@ export function ChatInput({
     [showFileError, t],
   );
 
-  const removeAttachment = useCallback((index: number) => {
-    setAttachments((prev) => {
-      URL.revokeObjectURL(prev[index].dataUrl);
-      return prev.filter((_, i) => i !== index);
-    });
-  }, []);
+  const removeAttachment = useCallback(
+    (index: number) => {
+      const removed = attachments[index];
+      if (removed) {
+        setPreviewAttachment((cur) =>
+          cur?.dataUrl === removed.dataUrl ? null : cur,
+        );
+        URL.revokeObjectURL(removed.dataUrl);
+      }
+      setAttachments((prev) => prev.filter((_, i) => i !== index));
+    },
+    [attachments],
+  );
 
   const handleSubmit = useCallback(async () => {
     const trimmed = draft.trim();
@@ -486,6 +496,7 @@ export function ChatInput({
       onDraftChange("");
       setTrigger(null);
       setDismissedKey(null);
+      setPreviewAttachment(null);
       attachments.forEach((attachment) => {
         URL.revokeObjectURL(attachment.dataUrl);
       });
@@ -652,16 +663,37 @@ export function ChatInput({
         <div className="attachment-previews">
           {attachments.map((a, i) => (
             <div key={a.dataUrl} className="attachment-thumb">
-              <img src={a.dataUrl} alt="attachment" />
               <button
+                type="button"
+                className="attachment-thumb-btn"
+                onClick={() => setPreviewAttachment(a)}
+                title={t.previewImage}
+                aria-label={t.previewImage}
+              >
+                <img src={a.dataUrl} alt="attachment" />
+              </button>
+              <button
+                type="button"
                 className="attachment-remove"
-                onClick={() => removeAttachment(i)}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  removeAttachment(i);
+                }}
+                title={t.removeAttachment}
+                aria-label={t.removeAttachment}
               >
                 ×
               </button>
             </div>
           ))}
         </div>
+      )}
+      {previewAttachment && (
+        <ImageLightbox
+          src={previewAttachment.dataUrl}
+          alt={previewAttachment.file.name || "attachment"}
+          onClose={() => setPreviewAttachment(null)}
+        />
       )}
 
       {cascadeId && (

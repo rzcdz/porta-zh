@@ -317,4 +317,49 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ text, targetLang }),
     }),
+
+  automations: () =>
+    request<import("../types").AutomationsResponse>("/api/automations"),
+
+  runAutomation: (
+    id: string,
+    kind: import("../types").AutomationKind = "sidecar",
+  ) =>
+    request<{ ok: boolean; id: string; action: string }>(
+      `/api/automations/${encodeURIComponent(id)}/run`,
+      {
+        method: "POST",
+        body: JSON.stringify({ kind }),
+      },
+    ),
+
+  toggleAutomation: (
+    id: string,
+    enabled: boolean,
+    kind: import("../types").AutomationKind = "sidecar",
+  ) =>
+    request<{
+      ok: boolean;
+      id: string;
+      enabled: boolean;
+      status?: string;
+      nextRunAt?: string | null;
+    }>(
+      `/api/automations/${encodeURIComponent(id)}/toggle`,
+      {
+        method: "POST",
+        body: JSON.stringify({ enabled, kind }),
+      },
+    ),
+
+  deleteAutomation: (
+    id: string,
+    kind: import("../types").AutomationKind = "sidecar",
+  ) =>
+    request<{ deleted: boolean; id: string }>(
+      `/api/automations/${encodeURIComponent(id)}?kind=${encodeURIComponent(kind)}`,
+      {
+        method: "DELETE",
+      },
+    ),
 };

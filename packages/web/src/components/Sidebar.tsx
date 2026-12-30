@@ -36,6 +36,7 @@ import {
   IconFolder,
   IconChevron,
   IconCheckSquare,
+  IconClock,
 } from "./Icons";
 
 type FilterMode = "active" | "all" | "archived";
@@ -100,7 +101,10 @@ interface Props {
   onRename?: (id: string, title: string) => void;
   onTogglePin?: (id: string, pinned: boolean) => void;
   onToggleArchive?: (id: string, archived: boolean) => void;
+  onAutomations?: () => void;
+  isAutomationsActive?: boolean;
   onSettings: () => void;
+  isSettingsActive?: boolean;
   loading: boolean;
   connected: boolean;
   isOpen: boolean;
@@ -855,7 +859,10 @@ export function Sidebar({
   onRename,
   onTogglePin,
   onToggleArchive,
+  onAutomations,
+  isAutomationsActive,
   onSettings,
+  isSettingsActive,
   loading,
   connected,
   isOpen,
@@ -1329,7 +1336,22 @@ export function Sidebar({
         setTimeout(() => searchInputRef.current?.focus(), 50);
       },
     },
-    { icon: <IconGear size={14} />, label: t.settings, onClick: onSettings },
+    ...(onAutomations
+      ? [
+          {
+            icon: <IconClock size={14} />,
+            label: t.automations,
+            onClick: onAutomations,
+            active: isAutomationsActive,
+          },
+        ]
+      : []),
+    {
+      icon: <IconGear size={14} />,
+      label: t.settings,
+      onClick: onSettings,
+      active: isSettingsActive,
+    },
   ];
 
   // Debounced search

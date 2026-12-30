@@ -576,4 +576,21 @@ describe("Sidebar conversation management & archive filter", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });
+
+  it("renders Automations action button when onAutomations is provided", () => {
+    const onAutomations = vi.fn();
+    render(
+      <Sidebar
+        {...defaultProps}
+        conversations={[]}
+        onAutomations={onAutomations}
+        isAutomationsActive
+      />,
+    );
+
+    const btn = screen.getByRole("button", { name: "Automations" });
+    expect(btn).toHaveClass("active");
+    fireEvent.click(btn);
+    expect(onAutomations).toHaveBeenCalledTimes(1);
+  });
 });
