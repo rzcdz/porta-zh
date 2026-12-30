@@ -4,6 +4,7 @@
 
 import type { Hono } from "hono";
 import { extractTargetAppDataDir, rpcAny } from "../routing.js";
+import { getDesktopLastSelectedModel } from "../metadata.js";
 import { handleRPCError } from "../errors.js";
 
 interface RawModelConfig {
@@ -73,12 +74,54 @@ function mapQuotaModels(rawModels: RawModelConfig[] | undefined) {
   }));
 }
 
+interface DeprecatedModelReplacement {
+  newModelId?: string;
+  oldModelEnum?: string;
+  newModelEnum?: string;
+}
+
+interface RawModelConfigData {
+  clientModelConfigs?: RawModelConfig[];
+  deprecatedModelReplacements?: Record<string, DeprecatedModelReplacement>;
+  [key: string]: unknown;
+}
+
+function normalizeModelEnum(
+  model: string,
+  replacements?: Record<string, DeprecatedModelReplacement>,
+): string {
+  if (!replacements) return model;
+  for (const entry of Object.values(replacements)) {
+    if (entry?.oldModelEnum === model && entry.newModelEnum) {
+      return entry.newModelEnum;
+    }
+  }
+  return model;
+}
+
 export function registerModelRoutes(app: Hono): void {
   app.get("/api/models", async (c) => {
     try {
       const targetApp = extractTargetAppDataDir(c);
-      const data = await rpcAny("GetCascadeModelConfigData", {}, targetApp);
-      return c.json(data);
+      const [data, rawDesktopModel] = await Promise.all([
+        rpcAny<RawModelConfigData>("GetCascadeModelConfigData", {}, targetApp),
+        getDesktopLastSelectedModel(targetApp),
+      ]);
+      const normalizedDesktopModel = rawDesktopModel
+        ? normalizeModelEnum(rawDesktopModel, data?.deprecatedModelReplacements)
+        : undefined;
+      const isDesktopModelValid = Boolean(
+        normalizedDesktopModel &&
+          (data?.clientModelConfigs ?? []).some(
+            (m) => m.modelOrAlias?.model === normalizedDesktopModel,
+          ),
+      );
+      return c.json({
+        ...data,
+        ...(isDesktopModelValid
+          ? { desktopDefaultModel: normalizedDesktopModel }
+          : {}),
+      });
     } catch (err) {
       return handleRPCError(c, err);
     }

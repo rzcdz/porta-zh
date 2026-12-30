@@ -36,6 +36,7 @@ import type {
   BatchDeleteResult,
   HealthResponse,
   MediaAttachment,
+  ModelCatalog,
   PermissionPreset,
 } from "./types";
 import type { PlannerType } from "./components/ChatInput";
@@ -168,10 +169,13 @@ function ChatView() {
     return items;
   }, [projects, t.noWorkspace]);
 
+  const [modelCatalog, setModelCatalog] = useState<ModelCatalog | null>(null);
+
   const previousTargetApp = useRef(settings.targetApp);
   useEffect(() => {
     if (previousTargetApp.current === settings.targetApp) return;
     previousTargetApp.current = settings.targetApp;
+    setModelCatalog(null);
     refresh();
     refreshHealth();
   }, [refresh, refreshHealth, settings.targetApp]);
@@ -668,6 +672,9 @@ function ChatView() {
             conversationTitle={headerTitle}
             onSidebarRefresh={refresh}
             onDetectedModel={handleDetectedModel}
+            modelCatalog={modelCatalog}
+            conversationPlanExecute={activeConv?.summary.annotations?.planExecute}
+            lastUserInputStepIndex={activeConv?.summary.lastUserInputStepIndex}
           />
         ) : (
           <div
@@ -769,6 +776,7 @@ function ChatView() {
             onDraftChange={handleDraftChange}
             defaultModel={activeModel}
             onModelChange={handleSelectModel}
+            onModelsLoaded={setModelCatalog}
             defaultPlannerType={settings.defaultPlannerType}
             permissionPreset={activePermissionPreset}
             onPermissionPresetChange={handleSelectPermissionPreset}

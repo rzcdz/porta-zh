@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatPanel } from "../components/ChatPanel";
+import { api } from "../api/client";
 import { useStepsStream } from "../hooks/useStepsStream";
-import type { TrajectoryStep } from "../types";
+import type { ModelCatalog, TrajectoryStep } from "../types";
 
 vi.mock("../hooks/useStepsStream", () => ({
   useStepsStream: vi.fn(),
@@ -15,12 +16,13 @@ vi.mock("../hooks/useChatNotifications", () => ({
 
 const mockUseStepsStream = vi.mocked(useStepsStream);
 
-function mockSteps(steps: TrajectoryStep[], wsRunning = false) {
+function mockSteps(steps: TrajectoryStep[], wsRunning = false, baseOffset = 0) {
   mockUseStepsStream.mockReturnValue({
     steps,
     loading: false,
     error: null,
-    hasMore: false,
+    hasMore: baseOffset > 0,
+    baseOffset,
     loadingOlder: false,
     wsRunning,
     loadOlder: vi.fn().mockResolvedValue(0),
@@ -360,5 +362,138 @@ describe("ChatPanel", () => {
     expect(img.getAttribute("src")).toBe(
       `/api/files?uri=${encodeURIComponent(uri)}`,
     );
+  });
+
+  it("maps planExecute steps with modelCatalog and waits when catalog is null", () => {
+    const onDetectedModel = vi.fn();
+    const catalog: ModelCatalog = {
+      models: [
+        {
+          label: "Gemini Neon (XHigh)",
+          modelId: "gemini-4-neon-xhigh",
+          modelOrAlias: { model: "MODEL_PLACEHOLDER_M535" },
+        },
+        {
+          label: "Orchestrator (Neon)",
+          modelId: "gemini-pro-orchestrator-neon",
+          modelOrAlias: { model: "MODEL_PLACEHOLDER_M537" },
+        },
+      ],
+    };
+    mockSteps([
+      {
+        type: "CORTEX_STEP_TYPE_USER_INPUT",
+        metadata: { createdAt: "2026-12-30T05:41:24Z" },
+        userInput: {
+          items: [{ text: "嗨" }],
+          userAgentSpec: {
+            builtinAgent: { defaultAgent: { planExecute: true } },
+          },
+          userConfig: {
+            plannerConfig: {
+              planModel: "MODEL_PLACEHOLDER_M535",
+              planExecuteConfig: { executionModel: "MODEL_PLACEHOLDER_M533" },
+            },
+          },
+        },
+      },
+    ]);
+
+    const { rerender } = render(
+      <ChatPanel
+        cascadeId="test-pe-1"
+        onRevert={vi.fn()}
+        onFilePermission={vi.fn()}
+        onDetectedModel={onDetectedModel}
+        modelCatalog={null}
+        conversationPlanExecute={true}
+      />,
+    );
+    expect(onDetectedModel).not.toHaveBeenCalled();
+
+    rerender(
+      <ChatPanel
+        cascadeId="test-pe-1"
+        onRevert={vi.fn()}
+        onFilePermission={vi.fn()}
+        onDetectedModel={onDetectedModel}
+        modelCatalog={catalog}
+        conversationPlanExecute={true}
+      />,
+    );
+    expect(onDetectedModel).toHaveBeenCalledWith("test-pe-1", {
+      model: "MODEL_PLACEHOLDER_M537",
+      stepKey: ":2026-12-30T05:41:24Z:MODEL_PLACEHOLDER_M537",
+    });
+  });
+
+  it("fetches anchor USER_INPUT step when lastUserInputStepIndex precedes baseOffset", async () => {
+    const onDetectedModel = vi.fn();
+    const catalog: ModelCatalog = {
+      models: [
+        {
+          label: "Gemini Neon (High)",
+          modelId: "gemini-4-neon-high",
+          modelOrAlias: { model: "MODEL_PLACEHOLDER_M532" },
+        },
+        {
+          label: "Orchestrator (Neon)",
+          modelId: "gemini-pro-orchestrator-neon",
+          modelOrAlias: { model: "MODEL_PLACEHOLDER_M537" },
+        },
+      ],
+    };
+    const getStepsSpy = vi.spyOn(api, "getSteps").mockResolvedValue({
+      offset: 0,
+      steps: [
+        {
+          type: "CORTEX_STEP_TYPE_USER_INPUT",
+          metadata: {
+            createdAt: "2026-12-30T05:45:20Z",
+            sourceTrajectoryStepInfo: { stepIndex: 0 },
+          },
+          userInput: {
+            items: [{ text: "long run" }],
+            userConfig: { plannerConfig: { planModel: "MODEL_PLACEHOLDER_M537" } },
+          },
+        },
+      ],
+    });
+
+    mockSteps(
+      [
+        {
+          type: "CORTEX_STEP_TYPE_PLANNER_RESPONSE",
+          metadata: {
+            createdAt: "2026-12-30T05:55:00Z",
+            generatorModel: "MODEL_PLACEHOLDER_M669",
+            sourceTrajectoryStepInfo: { stepIndex: 120 },
+          },
+        },
+      ],
+      false,
+      100,
+    );
+
+    render(
+      <ChatPanel
+        cascadeId="long-orch-1"
+        onRevert={vi.fn()}
+        onFilePermission={vi.fn()}
+        onDetectedModel={onDetectedModel}
+        modelCatalog={catalog}
+        lastUserInputStepIndex={0}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(getStepsSpy).toHaveBeenCalledWith("long-orch-1", 0, 2);
+      expect(onDetectedModel).toHaveBeenCalledWith("long-orch-1", {
+        model: "MODEL_PLACEHOLDER_M537",
+        stepKey: "0:2026-12-30T05:45:20Z:MODEL_PLACEHOLDER_M537",
+      });
+    });
+
+    getStepsSpy.mockRestore();
   });
 });

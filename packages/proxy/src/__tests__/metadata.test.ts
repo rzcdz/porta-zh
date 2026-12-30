@@ -1,12 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   conversationDirsForAppDataDirs,
   extractConversationWorkspaces,
+  getDesktopLastSelectedModel,
   getMetadata,
   getPrimaryWorkspaceUri,
+  parseLastSelectedAgentModel,
   scanDiskConversations,
   withNormalizedConversationWorkspaces,
 } from "../metadata.js";
@@ -178,6 +180,60 @@ describe("scanDiskConversations", () => {
     } finally {
       await rm(oldDir, { recursive: true, force: true });
       await rm(newDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("parseLastSelectedAgentModel / getDesktopLastSelectedModel", () => {
+  it("parses single space, multiple spaces, quoted values, and CRLF", () => {
+    expect(
+      parseLastSelectedAgentModel(
+        "last_selected_agent_model: MODEL_PLACEHOLDER_M537\n",
+      ),
+    ).toBe("MODEL_PLACEHOLDER_M537");
+    expect(
+      parseLastSelectedAgentModel(
+        "product_skin:  PRODUCT_SKIN_DEVELOPER\r\nlast_selected_agent_model:  MODEL_PLACEHOLDER_M537\r\n",
+      ),
+    ).toBe("MODEL_PLACEHOLDER_M537");
+    expect(
+      parseLastSelectedAgentModel(
+        '  last_selected_agent_model: "MODEL_PLACEHOLDER_M667"  \r\n',
+      ),
+    ).toBe("MODEL_PLACEHOLDER_M667");
+    expect(parseLastSelectedAgentModel("product_skin: PRODUCT_SKIN_DEVELOPER\n")).toBeUndefined();
+  });
+
+  it("reads antigravity_state.pbtxt with fallback to antigravity-ide", async () => {
+    const baseDir = await mkdtemp(join(tmpdir(), "porta-state-"));
+    try {
+      expect(await getDesktopLastSelectedModel(undefined, baseDir)).toBeUndefined();
+
+      const ideDir = join(baseDir, "antigravity-ide");
+      await mkdir(ideDir, { recursive: true });
+      await writeFile(
+        join(ideDir, "antigravity_state.pbtxt"),
+        "last_selected_agent_model:  MODEL_PLACEHOLDER_M667\r\n",
+      );
+      expect(await getDesktopLastSelectedModel(undefined, baseDir)).toBe(
+        "MODEL_PLACEHOLDER_M667",
+      );
+      expect(await getDesktopLastSelectedModel("antigravity", baseDir)).toBeUndefined();
+
+      const agDir = join(baseDir, "antigravity");
+      await mkdir(agDir, { recursive: true });
+      await writeFile(
+        join(agDir, "antigravity_state.pbtxt"),
+        "last_selected_agent_model:  MODEL_PLACEHOLDER_M537\n",
+      );
+      expect(await getDesktopLastSelectedModel(undefined, baseDir)).toBe(
+        "MODEL_PLACEHOLDER_M537",
+      );
+      expect(await getDesktopLastSelectedModel("antigravity-ide", baseDir)).toBe(
+        "MODEL_PLACEHOLDER_M667",
+      );
+    } finally {
+      await rm(baseDir, { recursive: true, force: true });
     }
   });
 });

@@ -2,19 +2,23 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { api } from "../api/client";
 import { useI18n } from "../i18n";
 import { IconCamera } from "./Icons";
+import type { ModelCatalog, TargetApp } from "../types";
 
 interface ModelConfig {
   label: string;
   modelOrAlias: { model: string };
+  modelId?: string;
   supportsImages: boolean;
   isRecommended: boolean;
-  quotaInfo?: { remainingFraction: number };
+  quotaInfo?: { remainingFraction: number; resetTime?: string };
 }
 
 interface Props {
   selectedModel: string | null;
   onSelect: (model: string) => void;
   onResolveDefault?: (model: string) => void;
+  onModelsLoaded?: (catalog: ModelCatalog) => void;
+  targetApp?: TargetApp;
 }
 
 function hasModelId(models: ModelConfig[], modelId: string | null): boolean {
@@ -39,6 +43,8 @@ export function ModelSelector({
   selectedModel,
   onSelect,
   onResolveDefault,
+  onModelsLoaded,
+  targetApp,
 }: Props) {
   const { t } = useI18n();
   const [models, setModels] = useState<ModelConfig[]>([]);
@@ -50,17 +56,29 @@ export function ModelSelector({
   selectedModelRef.current = selectedModel;
   const onResolveDefaultRef = useRef(onResolveDefault);
   onResolveDefaultRef.current = onResolveDefault;
+  const onModelsLoadedRef = useRef(onModelsLoaded);
+  onModelsLoadedRef.current = onModelsLoaded;
 
   const fetchModels = useCallback(async (retries = 3) => {
     for (let i = 0; i < retries; i++) {
       try {
         const data = await api.models();
         const nextModels = data.clientModelConfigs ?? [];
-        const nextDefault =
+        const serverDefault =
           data.defaultOverrideModelConfig?.modelOrAlias?.model ?? null;
+        const desktopDefault = data.desktopDefaultModel ?? null;
+        const nextDefault = hasModelId(nextModels, desktopDefault)
+          ? desktopDefault
+          : serverDefault;
         setModels(nextModels);
         setDefaultModel(nextDefault);
         setFetchError(false);
+        onModelsLoadedRef.current?.({
+          models: nextModels,
+          deprecatedModelReplacements: data.deprecatedModelReplacements,
+          desktopDefaultModel: desktopDefault,
+          serverDefaultModel: serverDefault,
+        });
         if (
           nextModels.length > 0 &&
           !hasModelId(nextModels, selectedModelRef.current)
@@ -78,11 +96,12 @@ export function ModelSelector({
       }
     }
     setFetchError(true);
+    onModelsLoadedRef.current?.({ models: [] });
   }, []);
 
   useEffect(() => {
     fetchModels();
-  }, [fetchModels]);
+  }, [fetchModels, targetApp]);
 
   // Close on outside click
   useEffect(() => {

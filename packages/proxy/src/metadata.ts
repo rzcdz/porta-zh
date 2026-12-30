@@ -205,6 +205,39 @@ function normalizePermissionPreset(value: unknown): string | undefined {
   return undefined;
 }
 
+const LAST_SELECTED_MODEL_RE =
+  /^\s*last_selected_agent_model:\s*"?([A-Za-z0-9_.-]+)"?\s*$/m;
+
+export function parseLastSelectedAgentModel(pbtxt: string): string | undefined {
+  const match = LAST_SELECTED_MODEL_RE.exec(pbtxt);
+  const value = match?.[1]?.trim();
+  return value ? value : undefined;
+}
+
+export async function getDesktopLastSelectedModel(
+  targetApp?: string,
+  baseGeminiDir?: string,
+): Promise<string | undefined> {
+  const known = new Set<string>(KNOWN_APP_DATA_DIRS);
+  const candidateDirs =
+    targetApp && known.has(targetApp)
+      ? [targetApp]
+      : ["antigravity", "antigravity-ide"];
+  const geminiDir = baseGeminiDir ?? join(homedir(), ".gemini");
+
+  for (const dir of candidateDirs) {
+    const statePath = join(geminiDir, dir, "antigravity_state.pbtxt");
+    try {
+      const content = await readFile(statePath, "utf8");
+      const model = parseLastSelectedAgentModel(content);
+      if (model) return model;
+    } catch {
+      // State file missing or unreadable
+    }
+  }
+  return undefined;
+}
+
 export async function getDesktopDefaultPermissionPreset(): Promise<
   string | undefined
 > {

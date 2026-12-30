@@ -232,4 +232,62 @@ describe("ChatInput", () => {
       );
     });
   });
+
+  it("prefers desktopDefaultModel over defaultOverrideModelConfig and notifies onModelsLoaded", async () => {
+    const onModelsLoaded = vi.fn();
+    vi.mocked(api.models).mockResolvedValue({
+      clientModelConfigs: [
+        {
+          label: "Gemini Neon (High)",
+          modelId: "gemini-4-neon-high",
+          modelOrAlias: { model: "MODEL_PLACEHOLDER_M532" },
+          supportsImages: true,
+          isRecommended: false,
+        },
+        {
+          label: "Orchestrator (Neon)",
+          modelId: "gemini-pro-orchestrator-neon",
+          modelOrAlias: { model: "MODEL_PLACEHOLDER_M537" },
+          supportsImages: true,
+          isRecommended: false,
+        },
+      ],
+      defaultOverrideModelConfig: {
+        modelOrAlias: { model: "MODEL_PLACEHOLDER_M532" },
+      },
+      desktopDefaultModel: "MODEL_PLACEHOLDER_M537",
+    });
+
+    render(
+      <ChatInput
+        {...defaultProps}
+        draft="hi desktop default"
+        defaultModel={null}
+        onModelsLoaded={onModelsLoaded}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTitle("Select model")).toHaveTextContent(
+        "Orchestrator (Neon)",
+      );
+    });
+
+    expect(onModelsLoaded).toHaveBeenCalledWith(
+      expect.objectContaining({
+        desktopDefaultModel: "MODEL_PLACEHOLDER_M537",
+        serverDefaultModel: "MODEL_PLACEHOLDER_M532",
+      }),
+    );
+
+    fireEvent.click(screen.getByTitle("Send (Enter)"));
+    await waitFor(() => {
+      expect(mockOnSend).toHaveBeenCalledWith(
+        "hi desktop default",
+        "MODEL_PLACEHOLDER_M537",
+        undefined,
+        "conversational",
+      );
+    });
+  });
 });

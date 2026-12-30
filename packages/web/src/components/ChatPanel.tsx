@@ -49,7 +49,13 @@ import {
   extractLatestModelFromSteps,
   type DetectedConversationModel,
 } from "../utils/conversationModel";
-import type { AskQuestionEntry, ChatMessage, TargetApp } from "../types";
+import type {
+  AskQuestionEntry,
+  ChatMessage,
+  ModelCatalog,
+  TargetApp,
+  TrajectoryStep,
+} from "../types";
 
 interface Props {
   cascadeId: string;
@@ -93,6 +99,12 @@ interface Props {
     cascadeId: string,
     detected: DetectedConversationModel,
   ) => void;
+  /** Model catalog loaded from /api/models. `null` waits before emitting; `undefined` runs immediately. */
+  modelCatalog?: ModelCatalog | null;
+  /** Desktop annotation indicating a plan-execute (Orchestrator) conversation. */
+  conversationPlanExecute?: boolean;
+  /** Index of the conversation's latest USER_INPUT step, used to anchor model detection across long turns. */
+  lastUserInputStepIndex?: number;
 }
 
 function planNeedsChineseTranslation(text: string): boolean {
@@ -800,6 +812,9 @@ export function ChatPanel({
   conversationTitle,
   onSidebarRefresh,
   onDetectedModel,
+  modelCatalog,
+  conversationPlanExecute,
+  lastUserInputStepIndex,
 }: Props) {
   const { t } = useI18n();
   const {
@@ -808,6 +823,7 @@ export function ChatPanel({
     refresh,
     hardRefresh,
     hasMore,
+    baseOffset = 0,
     loadingOlder,
     loadOlder,
     wsRunning,
@@ -882,11 +898,71 @@ export function ChatPanel({
     }
   }, [cascadeId]);
 
+  const [anchorSteps, setAnchorSteps] = useState<{
+    cascadeId: string;
+    stepIndex: number;
+    steps: TrajectoryStep[];
+  } | null>(null);
+  const fetchedAnchorKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (
+      lastUserInputStepIndex === undefined ||
+      lastUserInputStepIndex < 0 ||
+      rawSteps.length === 0 ||
+      baseOffset <= lastUserInputStepIndex
+    ) {
+      return;
+    }
+    if (typeof api.getSteps !== "function") return;
+
+    const anchorKey = `${cascadeId}:${lastUserInputStepIndex}`;
+    if (fetchedAnchorKeyRef.current === anchorKey) return;
+    fetchedAnchorKeyRef.current = anchorKey;
+
+    let cancelled = false;
+    void api
+      .getSteps(cascadeId, lastUserInputStepIndex, 2)
+      .then((res) => {
+        if (cancelled) return;
+        setAnchorSteps({
+          cascadeId,
+          stepIndex: lastUserInputStepIndex,
+          steps: res.steps ?? [],
+        });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        fetchedAnchorKeyRef.current = null;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cascadeId, lastUserInputStepIndex, baseOffset, rawSteps.length]);
+
+  const stepsForModelDetection = useMemo(() => {
+    if (
+      lastUserInputStepIndex !== undefined &&
+      baseOffset > lastUserInputStepIndex &&
+      anchorSteps &&
+      anchorSteps.cascadeId === cascadeId &&
+      anchorSteps.stepIndex === lastUserInputStepIndex &&
+      anchorSteps.steps.length > 0
+    ) {
+      return [...anchorSteps.steps, ...rawSteps];
+    }
+    return rawSteps;
+  }, [anchorSteps, baseOffset, cascadeId, lastUserInputStepIndex, rawSteps]);
+
   const serverMessages = useMemo(() => stepsToMessages(rawSteps), [rawSteps]);
-  const detectedModel = useMemo(
-    () => extractLatestModelFromSteps(rawSteps),
-    [rawSteps],
-  );
+  const detectedModel = useMemo(() => {
+    if (modelCatalog === null) return null;
+    return extractLatestModelFromSteps(stepsForModelDetection, {
+      catalog: modelCatalog,
+      conversationPlanExecute,
+    });
+  }, [stepsForModelDetection, modelCatalog, conversationPlanExecute]);
   const liveImplementationPlan = useMemo(
     () => latestImplementationPlan(rawSteps),
     [rawSteps],

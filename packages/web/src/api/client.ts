@@ -246,11 +246,17 @@ export const api = {
       clientModelConfigs: Array<{
         label: string;
         modelOrAlias: { model: string };
+        modelId?: string;
         supportsImages: boolean;
         isRecommended: boolean;
         quotaInfo?: { remainingFraction: number; resetTime?: string };
       }>;
       defaultOverrideModelConfig?: { modelOrAlias: { model: string } };
+      desktopDefaultModel?: string;
+      deprecatedModelReplacements?: Record<
+        string,
+        import("../types").DeprecatedModelReplacement
+      >;
     }>("/api/models"),
 
   quota: () => request<import("../types").QuotaResponse>("/api/quota"),

@@ -9,6 +9,29 @@ export interface ConversationAnnotations {
   pinned?: boolean;
   starred?: boolean;
   permissionPreset?: PermissionPreset;
+  planExecute?: boolean;
+}
+
+export interface ModelConfigOption {
+  label: string;
+  modelOrAlias: { model: string };
+  modelId?: string;
+  supportsImages?: boolean;
+  isRecommended?: boolean;
+  quotaInfo?: { remainingFraction: number; resetTime?: string };
+}
+
+export interface DeprecatedModelReplacement {
+  newModelId?: string;
+  oldModelEnum?: string;
+  newModelEnum?: string;
+}
+
+export interface ModelCatalog {
+  models: ModelConfigOption[];
+  deprecatedModelReplacements?: Record<string, DeprecatedModelReplacement>;
+  desktopDefaultModel?: string | null;
+  serverDefaultModel?: string | null;
 }
 
 export interface ConversationSummary {
@@ -174,6 +197,15 @@ export interface TrajectoryStep {
       plannerConfig?: {
         planModel?: string;
         requestedModel?: { model?: string };
+        planExecuteConfig?: { executionModel?: string };
+      };
+    };
+    userAgentSpec?: {
+      builtinAgent?: {
+        defaultAgent?: {
+          planExecute?: boolean;
+          surface?: string;
+        };
       };
     };
   };

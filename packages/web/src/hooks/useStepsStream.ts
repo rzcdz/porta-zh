@@ -46,6 +46,8 @@ interface UseStepsStreamResult {
   error: string | null;
   /** Whether older steps exist above the currently loaded window. */
   hasMore: boolean;
+  /** Absolute offset of steps[0] in the full trajectory. */
+  baseOffset: number;
   /** True while a loadOlder request is in flight. */
   loadingOlder: boolean;
   /** WS-driven running state — instant, not dependent on 15s sidebar poll. */
@@ -89,6 +91,7 @@ export function useStepsStream(
   const [loading, setLoading] = useState(initialCachedPage.steps.length === 0);
   const [error, setError] = useState<string | null>(null);
   const [hasMore, setHasMore] = useState(initialCachedPage.offset > 0);
+  const [baseOffset, setBaseOffset] = useState(initialCachedPage.offset);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [wsRunning, setWsRunning] = useState(false);
 
@@ -165,6 +168,7 @@ export function useStepsStream(
       const offset = result.offset ?? startOffset;
 
       baseOffsetRef.current = offset;
+      setBaseOffset(offset);
       endOffsetRef.current = offset + fetchedSteps.length;
       stepsRef.current = fetchedSteps;
       setSteps([...fetchedSteps]);
@@ -345,6 +349,7 @@ export function useStepsStream(
     bumpGeneration();
     setLoading(stepsRef.current.length === 0);
     setError(null);
+    setBaseOffset(baseOffsetRef.current);
     setHasMore(baseOffsetRef.current > 0);
 
     (async () => {
@@ -414,6 +419,7 @@ export function useStepsStream(
 
       // Prepend to existing steps
       baseOffsetRef.current = actualOffset;
+      setBaseOffset(actualOffset);
       stepsRef.current = [...olderSteps, ...stepsRef.current];
       setSteps([...stepsRef.current]);
       saveStepsToCache(stepsRef.current, actualOffset);
@@ -452,6 +458,7 @@ export function useStepsStream(
         if (stepsRef.current.length === 0) {
           // First load — just set everything
           baseOffsetRef.current = fetchedOffset;
+          setBaseOffset(fetchedOffset);
           endOffsetRef.current = fetchedOffset + fetchedSteps.length;
           stepsRef.current = fetchedSteps;
           setSteps([...fetchedSteps]);
@@ -474,6 +481,7 @@ export function useStepsStream(
 
           const newBase = Math.min(currentBase, fetchedOffset);
           baseOffsetRef.current = newBase;
+          setBaseOffset(newBase);
           endOffsetRef.current = Math.max(currentEnd, fetchedEnd);
           stepsRef.current = merged;
           setSteps([...merged]);
@@ -528,6 +536,7 @@ export function useStepsStream(
     genRef.current++;
     stepsRef.current = [];
     baseOffsetRef.current = 0;
+    setBaseOffset(0);
     endOffsetRef.current = 0;
     setSteps([]);
     saveStepsToCache([], 0);
@@ -554,6 +563,7 @@ export function useStepsStream(
     loading,
     error,
     hasMore,
+    baseOffset,
     loadingOlder,
     wsRunning,
     loadOlder,

@@ -22,6 +22,7 @@ import { useI18n } from "../i18n";
 import type {
   MediaAttachment,
   MentionSuggestion,
+  ModelCatalog,
   PermissionPreset,
   SlashSuggestion,
   TargetApp,
@@ -53,6 +54,8 @@ interface Props {
   defaultModel?: string | null;
   /** Called when the user explicitly selects a model in the input dropdown. */
   onModelChange?: (model: string) => void;
+  /** Called when the model catalog finishes loading from /api/models. */
+  onModelsLoaded?: (catalog: ModelCatalog) => void;
   /** Default planner type from client settings. */
   defaultPlannerType?: PlannerType;
   /** Current execution permission preset for this conversation. */
@@ -202,6 +205,7 @@ export function ChatInput({
   onDraftChange,
   defaultModel,
   onModelChange,
+  onModelsLoaded,
   defaultPlannerType,
   permissionPreset,
   onPermissionPresetChange,
@@ -759,6 +763,8 @@ export function ChatInput({
               selectedModel={model}
               onSelect={handleUserModelSelect}
               onResolveDefault={setModel}
+              onModelsLoaded={onModelsLoaded}
+              targetApp={targetApp}
             />
             <PermissionPresetSelector
               value={localPermission}
